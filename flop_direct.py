@@ -124,6 +124,15 @@ OWN_HISTORY_SEC = 24 * 3600
 # Bậc = floor(10 x (PAID+1)/(kết cục+2)) — làm trơn để miner ít mẫu không nhảy lên đầu chỉ nhờ 1/1.
 HEALTH_RATE_SEC = 6 * 3600
 HEALTH_RATE_MIN = 4
+# Trộn thêm KẾT CỤC CỦA CHÍNH VÍ với từng miner (PAID / hoàn tiền, OWN_HISTORY_SEC gần nhất): 01/12 edge-35 đạt 65%
+# trên toàn mạng nhưng hỏng 0/2 với ví. Bậc cuối = (1-OWN_WEIGHT) x bậc toàn mạng + OWN_WEIGHT x bậc của ví (không có
+# lịch sử -> trung tính 5). Giữ tối đa OWN_HIST_KEEP kết cục mỗi miner.
+OWN_WEIGHT = 0.3
+OWN_HIST_KEEP = 20
+# Trạng thái miner trên explorer (/api/miners/<địa chỉ>): chỉ phạt các trạng thái HỎNG RÕ RÀNG (blacklisted, không
+# active, không còn online). KHÔNG phạt theo phiên bản worker hay "available": 01/12 miner08/miner02 (0-1% PAID) vẫn
+# báo available + 0.1.544, còn edge-12 (77%, tốt nhất) chạy 0.1.537.
+_MINER_OK_AVAIL = ("available", "online")
 # Luân phiên các miner "đang trả" có KẾT CỤC GẦN NHẤT (kênh của bất kỳ agent nào) là PAID và ví mình không đang
 # lỗi liên tiếp với miner đó: miner lâu chưa dùng nhất trước. Trước đây chỉ luân phiên miner có PAID trong 1 giờ ->
 # miner khoẻ nhưng tạm ít khách (28/11: 5EfSPZVx, 5DZg2SeJ) bị loại, mọi phiên lại dồn vào một miner.
@@ -190,6 +199,62 @@ def min_escrow_hint(msg: str):
     if v >= 10 ** 12:
         v = v / Decimal(10) ** 18
     return True, (v if v > 0 else None)
+
+
+# CẦU DAO TOÀN VÍ: N phiên LIỀN thất bại (lỗi / không rõ kết quả / kênh bị hoàn) trên >= 2 miner KHÁC NHAU = lỗi chung
+# của mạng chứ không phải một miner (Flop Labs 02/12: sắp CẤM agent tự chọn miner trên testnet — mọi phiên --miner sẽ bị
+# từ chối, mỗi lần mất ~0.01-0.03 FLOP phí, nghỉ theo từng miner vẫn cho 6 miner thử luân phiên cả ngày). Ngừng MỞ KÊNH
+# chung, báo Telegram; đối soát / lấy lại escrow vẫn chạy. Hết giờ nghỉ thử MỘT phiên: lại lỗi thì nghỉ gấp đôi (trần
+# 24h), thành công / PAID thì gỡ hẳn. Không đếm: miner chưa sẵn sàng, RPC, escrow tối thiểu, CLI cũ (đã có nghỉ chung riêng).
+FAIL_BREAKER_DEFAULT = 4                 # FLOP_DIRECT_FAIL_BREAKER (0 = tắt)
+FAIL_BREAKER_MIN_MINERS = 2
+FAIL_BREAKER_HOLD_SEC = 6 * 3600
+FAIL_BREAKER_HOLD_MAX_SEC = 24 * 3600
+
+
+def fail_breaker_n() -> int:
+    try:
+        return max(0, int(_env("FLOP_DIRECT_FAIL_BREAKER") or FAIL_BREAKER_DEFAULT))
+    except ValueError:
+        return FAIL_BREAKER_DEFAULT
+
+
+def breaker_fail(g: dict, miner, msg, now: int) -> None:
+    """Đếm một phiên thất bại của ví (mọi miner) vào chuỗi lỗi liền."""
+    fr = dict(g.get("fail_run") or {})
+    fr["n"] = int(fr.get("n") or 0) + 1
+    if miner:
+        fr["miners"] = ([x for x in (fr.get("miners") or []) if x != _mkey(miner)] + [_mkey(miner)])[-8:]
+    fr["last"] = str(msg or "")[:140]
+    fr.setdefault("since", now)
+    g["fail_run"] = fr
+
+
+def breaker_ok(g: dict) -> None:
+    """Phiên thành công / kênh PAID: gỡ chuỗi lỗi và cầu dao."""
+    g.pop("fail_run", None)
+
+
+def breaker_check(g: dict, now: int, alert=None, log=print) -> bool:
+    """Chuỗi lỗi đủ dài trên đủ miner và CHƯA ngắt ở mức này -> ngắt: nghỉ chung, báo một lần. True = vừa ngắt."""
+    n_max = fail_breaker_n()
+    fr = g.get("fail_run") if isinstance(g.get("fail_run"), dict) else {}
+    n = int(fr.get("n") or 0)
+    if not n_max or n < n_max or len(set(fr.get("miners") or [])) < FAIL_BREAKER_MIN_MINERS \
+            or n <= int(fr.get("tripped_n") or 0):
+        return False
+    trips = int(fr.get("trips") or 0)
+    hold = min(FAIL_BREAKER_HOLD_MAX_SEC, FAIL_BREAKER_HOLD_SEC * 2 ** min(trips, 4))
+    fr.update(tripped_n=n, trips=trips + 1)
+    g["fail_run"] = fr
+    g.update(wait_until=now + hold, wait_why="fail breaker")
+    k = len(set(fr.get("miners") or []))
+    log(f"[direct] ⛔ cầu dao: {n} phiên liền thất bại trên {k} miner — ngừng mở kênh {hold // 3600}h")
+    if alert:
+        alert(f"⛔ FLOP direct: {n} phiên LIỀN thất bại trên {k} miner khác nhau — có thể mạng đã đổi luật (vd. cấm tự chọn "
+              f"miner) hoặc lỗi chung. Ngừng mở kênh {hold // 3600}h để khỏi mất phí; đối soát / lấy lại escrow vẫn chạy, "
+              f"hết giờ thử lại 1 phiên. Lỗi cuối: {str(fr.get('last') or '')[:120]}")
+    return True
 PENDING_ALERT_SEC = 6 * 3600       # kênh chưa xong quá chừng này -> báo (có thể đang bị khoá)
 PENDING_KEEP = 50
 EMPTY_STREAK_MAX = 3               # phiên LIỀN trả escrow mà không có câu trả lời -> ngừng miner đó
@@ -213,9 +278,14 @@ FINALIZE_AFTER_SEC = 7 * 86400 + 3600
 # LẤY LẠI ESCROW khi CLI không tự khôi phục được (testnet 27/11: "cooperative settlement outcome unknown" và "on-chain
 # recovery failed" -> 2 kênh 0.5 FLOP nằm khoá, chặn cả miner tốt nhất). flop_recover.mjs chạy trong image CLI, đọc kênh ở
 # block ĐÃ CHỐT và chỉ gọi lệnh hoàn tiền của pallet: expireForceOpen (PendingAck quá ackDeadline = 600 block) hoặc
-# timeout (Open quá openedAt + maxDuration = 600 block). Thử sau RECOVER_AFTER_SEC, cách nhau RECOVER_RETRY_SEC.
+# timeout (Open quá openedAt + maxDuration = 600 block). Thử từ RECOVER_FIRST_SEC (hạn chót 600 block ~10 phút + biên
+# block chốt), cách nhau RECOVER_RETRY_SEC: script chỉ gửi giao dịch khi chain cho phép ("wait" không tốn lượt thử),
+# nên thử sớm không tốn phí. 01/12: trước đây thử từ phút 20 và cách 30 phút -> phiên hỏng giữ escrow 20-35+ phút dù chain
+# cho lấy lại từ phút 10. RECOVER_AFTER_SEC giữ cho luật "chain không có kênh -> giao dịch mở chưa vào chain" (#335):
+# đọc chain chậm không được làm bỏ nhầm kênh thật.
+RECOVER_FIRST_SEC = 690
 RECOVER_AFTER_SEC = 20 * 60
-RECOVER_RETRY_SEC = 30 * 60
+RECOVER_RETRY_SEC = 10 * 60
 RECOVER_MAX_TRIES = 6
 RECOVER_RPC = {"testnet": "wss://testnet.flop.network", "devnet": "wss://rpc.devnet.flop.network"}
 RECOVER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flop_recover.mjs")
@@ -230,6 +300,8 @@ CHAIN_SCAN_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fl
 CHAIN_SCAN_ENV = ("FLOP_SCAN_RPC", "FLOP_SCAN_ADDR", "FLOP_SCAN_WINDOWS", "FLOP_SCAN_MAX_TX", "FLOP_SCAN_RPC_TIMEOUT_MS")
 CHAIN_SCAN_MAX_WINDOWS = 12        # khung giờ (phiên bị ngắt) mỗi lần quét chain, mới nhất trước
 CHAIN_SCAN_SEC = 1800
+ORPHAN_CHAIN_AFTER_SEC = 300           # khoản giữ (lúc CLI bị ngắt, đã quá hạn chót ack) quá chừng này mà explorer
+                                       # (đang chạy) vẫn không có kênh -> đọc chain
 CHAIN_SCAN_MAX_TX = 60
 FINALIZE_RETRY_SEC = 86400
 FINALIZE_MAX_TRIES = 3
@@ -827,10 +899,11 @@ def pace_limit(cfg: dict, now: int, salt: str = "") -> tuple[float, bool]:
 
 _DURABLE_TOP = ("day", "unknown_until", "wait_until", "wait_why", "prompt_idx", "miner_idx", "gnpt", "stats",
                 "last_attempt", "orphan_since", "orphan_last", "done", "unknown_escrow", "attempt", "rev",
-                "chain_scan_at", "chain_closed", "runtime_old_alerted", "image", "min_escrow_alerted")
+                "chain_scan_at", "chain_closed", "runtime_old_alerted", "image", "min_escrow_alerted",
+                "fail_run")
 _DURABLE_MINER = ("unknown_until", "wait_until", "wait_why", "cap", "sessions", "unknown_nonce", "unknown_since",
                   "unknown_escrow", "unknown_day", "fail_streak", "probe_at", "last_used", "health", "own_ok",
-                  "own_fail", "rate")
+                  "own_fail", "rate", "own_hist")
 _PENDING_CORE = ("channel", "ts", "network", "miner", "error", "alerted", "force", "fin_tries", "fin_at", "fin_tx",
                  "fin_alerted", "max_flop", "rec_at", "rec_tries", "rec_tx", "hold", "chain_final")
 _PENDING_LEARN = ("model", "model_hash", "ptok", "completion_tokens")
@@ -844,7 +917,7 @@ def durable_view(g: dict, level: int = 0) -> dict:
     (kênh lỗi luôn giữ — chúng chặn miner đang có thể khoá FLOP), mỗi mức bỏ thêm 5."""
     g = g if isinstance(g, dict) else {}
     out = {k: g[k] for k in _DURABLE_TOP if k in g and not (level >= 1 and k == "stats")}
-    out["miners"] = {k: {f: v[f] for f in _DURABLE_MINER if f in v and not (level >= 1 and f in ("health", "rate"))}
+    out["miners"] = {k: {f: v[f] for f in _DURABLE_MINER if f in v and not (level >= 1 and f in ("health", "rate", "own_hist"))}
                      for k, v in (g.get("miners") or {}).items() if isinstance(v, dict)}
     out["miners"] = {k: v for k, v in out["miners"].items() if v}
     fields = _PENDING_CORE + (() if level >= 1 else _PENDING_LEARN)
@@ -1184,6 +1257,38 @@ def miner_paid_rate(rows, now: int, max_escrow=None) -> tuple:
     return count(False)
 
 
+def own_note(ms: dict, miner, ok: bool, ts: int) -> None:
+    """Ghi một kết cục kênh của CHÍNH VÍ với miner (True = PAID, False = hoàn tiền)."""
+    if not miner or not isinstance(ms, dict):
+        return
+    st = ms.setdefault(_mkey(miner), {})
+    if not isinstance(st, dict):
+        return
+    hist = [h for h in (st.get("own_hist") or []) if isinstance(h, list) and len(h) == 2]
+    st["own_hist"] = (hist + [[int(ts), 1 if ok else 0]])[-OWN_HIST_KEEP:]
+
+
+def own_rate(st: dict, now: int) -> tuple:
+    """(PAID, kết cục) của chính ví với miner trong OWN_HISTORY_SEC."""
+    hist = [h for h in ((st or {}).get("own_hist") or []) if isinstance(h, list) and len(h) == 2]
+    recent = [h for h in hist if 0 <= now - int(h[0] or 0) <= OWN_HISTORY_SEC]
+    return sum(1 for h in recent if h[1]), len(recent)
+
+
+def miner_status_bad(info) -> str:
+    """Lý do miner HỎNG RÕ RÀNG theo explorer (/api/miners/<addr>), hoặc ''. Không có dữ liệu -> ''."""
+    if not isinstance(info, dict):
+        return ""
+    if info.get("blacklisted") is True:
+        return "blacklisted"
+    if info.get("isActive") is False:
+        return "không active"
+    av = info.get("availability")
+    if isinstance(av, str) and av and av.lower() not in _MINER_OK_AVAIL:
+        return f"availability={av[:20]}"
+    return ""
+
+
 def rate_tier(rate) -> int:
     """Bậc 0..10 từ (PAID, kết cục) đã làm trơn; không có dữ liệu -> 5 (trung tính)."""
     try:
@@ -1387,6 +1492,10 @@ def _close_refunded(g: dict, ms: dict, p: dict, now: int, escrow=None) -> None:
     st["refunded"] = int(st.get("refunded") or 0) + 1
     g["stats"] = st
     _release_session_hold(ms, p)
+    own_note(ms, p.get("miner"), False, now)
+    if not p.get("error"):
+        # Kênh phiên đã báo "xong" mà rốt cuộc bị hoàn. Kênh LỖI / mồ côi đã được đếm lúc phiên thất bại — không đếm lại.
+        breaker_fail(g, p.get("miner"), f"kênh {str(p.get('channel') or '')[:12]}… bị hoàn (không PAID)", now)
     _mark_done(g, p["channel"])
     today = time.strftime("%Y-%m-%d", time.gmtime(now))
     dd = g.get("day") if isinstance(g.get("day"), dict) else {}
@@ -1404,7 +1513,7 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
              clock=time.time, offers_fn=None, price_fn=None, miner_cap_fn=None, balance_fn=None,
              indexer_url=None, own_channels_fn=None, checkpoint=None, spend_room=None, booked_fn=None,
              nonce_fn=None, rpc_ready_fn=None, own_txs_fn=None, miner_channels_fn=None,
-             chain_channels_fn=None, ready_fn=None) -> dict:
+             chain_channels_fn=None, ready_fn=None, miner_info_fn=None) -> dict:
     """Một nhịp mua trực tiếp: tối đa FLOP_DIRECT_MAX_PER_RUN phiên, xoay vòng các miner. Trả {"outcome", ...};
     KHÔNG ném lỗi. `book_fn(amount, channel_id, model, escrow=)` ghi sổ (None = chạy tập devnet, không ghi).
     `fetch_channel(channel_id)` -> dict explorer | None. `offers_fn(miner, model_hash)` -> các dòng
@@ -1544,64 +1653,73 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
         g.pop("unknown_escrow", None)
     chain_rows = []
     if held_live and (own_channels_fn is not None or chain_channels_fn is not None):
-        rows, src, failed = [], "explorer", own_channels_fn is None
+        known = {_short(p["channel"]) for p in pending} | set(g.get("done") or [])
+        # Mỗi kênh chỉ thay cho MỘT khoản giữ mà nó khớp: cùng mạng, mở trong khoảng giờ của phiên bị ngắt, cùng miner
+        # (khoản giữ dạng cũ không có miner thì bỏ qua điều kiện này). Kênh không khớp khoản giữ nào KHÔNG được nhận.
+        holds = sorted(held_live, key=lambda h: int(h[0] or 0))
+
+        def _take(rows, src):
+            cands = []
+            for r in rows:
+                try:
+                    cid = str(r.get("channelId") or "")
+                    opened = int(r.get("openedAt") or 0) // 1000
+                except (AttributeError, TypeError, ValueError):
+                    continue
+                if not _CHANNEL_RE.match(cid) or _short(cid) in known or opened <= 0:
+                    continue
+                if r.get("agent") and not fg.same_account(r.get("agent"), addr):
+                    continue
+                cands.append((opened, cid, r))
+            for opened, cid, r in sorted(cands, key=lambda x: x[0]):
+                rm = str(r.get("miner") or "")
+                j = next((j for j, h in enumerate(holds)
+                          if h[1] == network and _hold_window(h)[0] <= opened <= _hold_window(h)[1]
+                          and not (len(h) >= 4 and h[3] and rm and not fg.same_account(h[3], rm))), None)
+                if j is None:
+                    continue
+                h = holds.pop(j)
+                rec = {"channel": cid.lower(), "ts": opened or now, "network": network,
+                       "miner": rm, "error": f"mồ côi (CLI bị ngắt, tìm lại qua {src})"}
+                if h[0]:
+                    # Khoản giữ 6 giờ của ĐÚNG phiên này (unknown_since của miner == ts khoản giữ): kênh có kết cục trên
+                    # chain (hoàn / trả) thì gỡ luôn, không chặn miner đủ 6 giờ (30/11: 4 miner bị giữ dù cọc đã lấy lại).
+                    rec["hold"] = int(h[0])
+                esc = _flop(r.get("escrow"))
+                if esc:
+                    rec["max_flop"] = _flop_str(esc)   # escrow THẬT (cổng gateway trừ đúng số, không lấy trần)
+                pending.append(rec)
+                known.add(_short(cid))
+                alert(f"⚠️ FLOP direct: tìm thấy kênh {cid[:18]}… của ví mình mà CLI không báo id (lượt bị ngắt) — đã đưa "
+                      "vào theo dõi; PAID thì ghi sổ, còn mở thì chặn miner đó tới khi xong.")
+
+        rows, failed = [], own_channels_fn is None
         if own_channels_fn is not None:
             try:
                 rows = own_channels_fn(addr) or []
             except Exception as e:
                 failed = True
                 log(f"[direct] tìm kênh mồ côi lỗi ({type(e).__name__}) — thử lại lượt sau")
-        if failed and chain_channels_fn is not None and now - int(g.get("chain_scan_at") or 0) >= CHAIN_SCAN_SEC \
+        if not failed:
+            _take(rows, "explorer")
+        # Đọc thẳng chain khi explorer lỗi, HOẶC explorer trả lời nhưng vẫn không có kênh của một khoản giữ đã quá
+        # ORPHAN_CHAIN_AFTER_SEC: kênh force-open miner KHÔNG nhận (PendingAck) không hiện trên explorer (01/12: kênh
+        # 0x4183… của edge-12 — explorer 404, 2 FLOP khoá, trần ngày bị giữ) nên trước đây không bao giờ được tìm thấy và
+        # lấy lại. Chậm (~30-60 s) nên có nhịp riêng; khung giờ của từng khoản giữ (nới lệch đồng hồ), mới nhất trước.
+        late = holds if failed else [h for h in holds if now - int(h[0] or 0) >= ORPHAN_CHAIN_AFTER_SEC]
+        if late and chain_channels_fn is not None and now - int(g.get("chain_scan_at") or 0) >= CHAIN_SCAN_SEC \
                 and (deadline is None or clock() + 400 < deadline):
-            # Explorer lỗi: đọc thẳng chain trong khung giờ của từng khoản giữ (nới lệch đồng hồ), mới nhất trước —
-            # chậm (~30-60 s) nên có nhịp riêng.
             g["chain_scan_at"] = now
             wins = [(_hold_window(h)[0] - ORPHAN_MATCH_SKEW_SEC, _hold_window(h)[1] + ORPHAN_MATCH_SKEW_SEC)
-                    for h in sorted(held_live, key=lambda h: -int(h[0] or 0))[:CHAIN_SCAN_MAX_WINDOWS]]
+                    for h in sorted(late, key=lambda h: -int(h[0] or 0))[:CHAIN_SCAN_MAX_WINDOWS]]
             try:
-                rows, src = list(chain_channels_fn(addr, wins) or []), "chain"
-                chain_rows = rows
-                log(f"[direct] explorer lỗi — đọc chain: {len(rows)} kênh ví trong {len(wins)} khung phiên bị ngắt")
+                chain_rows = list(chain_channels_fn(addr, wins) or [])
+                log(f"[direct] {'explorer lỗi' if failed else 'explorer không có kênh của phiên bị ngắt'} — đọc chain: "
+                    f"{len(chain_rows)} kênh ví trong {len(wins)} khung phiên bị ngắt")
+                _take(chain_rows, "chain")
             except Exception as e:
-                rows = []
+                chain_rows = []
                 log(f"[direct] tìm kênh mồ côi trên chain lỗi ({str(e)[:120] or type(e).__name__}) — thử lại sau")
-        known = {_short(p["channel"]) for p in pending} | set(g.get("done") or [])
-        cands = []
-        for r in rows:
-            try:
-                cid = str(r.get("channelId") or "")
-                opened = int(r.get("openedAt") or 0) // 1000
-            except (AttributeError, TypeError, ValueError):
-                continue
-            if not _CHANNEL_RE.match(cid) or _short(cid) in known or opened <= 0:
-                continue
-            if r.get("agent") and not fg.same_account(r.get("agent"), addr):
-                continue
-            cands.append((opened, cid, r))
-        # Mỗi kênh chỉ thay cho MỘT khoản giữ mà nó khớp: cùng mạng, mở trong khoảng giờ của phiên bị ngắt, cùng miner
-        # (khoản giữ dạng cũ không có miner thì bỏ qua điều kiện này). Kênh không khớp khoản giữ nào KHÔNG được nhận.
-        holds = sorted(held_live, key=lambda h: int(h[0] or 0))
-        for opened, cid, r in sorted(cands, key=lambda x: x[0]):
-            rm = str(r.get("miner") or "")
-            j = next((j for j, h in enumerate(holds)
-                      if h[1] == network and _hold_window(h)[0] <= opened <= _hold_window(h)[1]
-                      and not (len(h) >= 4 and h[3] and rm and not fg.same_account(h[3], rm))), None)
-            if j is None:
-                continue
-            h = holds.pop(j)
-            rec = {"channel": cid.lower(), "ts": opened or now, "network": network,
-                   "miner": rm, "error": f"mồ côi (CLI bị ngắt, tìm lại qua {src})"}
-            if h[0]:
-                # Khoản giữ 6 giờ của ĐÚNG phiên này (unknown_since của miner == ts khoản giữ): kênh có kết cục trên chain
-                # (hoàn / trả) thì gỡ luôn, không chặn miner đủ 6 giờ (30/11: 4 miner bị giữ dù cọc đã lấy lại xong).
-                rec["hold"] = int(h[0])
-            esc = _flop(r.get("escrow"))
-            if esc:
-                rec["max_flop"] = _flop_str(esc)       # escrow THẬT (cổng gateway trừ đúng số, không lấy trần)
-            pending.append(rec)
-            known.add(_short(cid))
-            alert(f"⚠️ FLOP direct: tìm thấy kênh {cid[:18]}… của ví mình mà CLI không báo id (lượt bị ngắt) — đã đưa vào "
-                  "theo dõi; PAID thì ghi sổ, còn mở thì chặn miner đó tới khi xong.")
         if len(holds) != len(held_live):
             g["unknown_escrow"] = holds                # kênh đã tìm thấy thay cho khoản giữ của nó
 
@@ -1693,7 +1811,7 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
             # Explorer lỗi mà kênh LỖI đã quá hạn: vẫn thử lấy lại escrow — flop_recover.mjs đọc kênh trên chain (block
             # đã chốt) và chỉ gọi expireForceOpen/timeout khi chain cho phép; kênh đang settle/đã đóng thì không đụng.
             if (chain_channels_fn is not None and p.get("error") and not p.get("rec_tx") and not p.get("chain_final")
-                    and now - int(p.get("ts") or now) >= RECOVER_AFTER_SEC
+                    and now - int(p.get("ts") or now) >= RECOVER_FIRST_SEC
                     and now - int(p.get("rec_at") or 0) >= RECOVER_RETRY_SEC
                     and int(p.get("rec_tries") or 0) < RECOVER_MAX_TRIES):
                 to_recover.append(p["channel"])
@@ -1727,6 +1845,8 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
             g["stats"] = st
             _learn(g, ms, p, info)
             _release_session_hold(ms, p)
+            own_note(ms, p.get("miner"), True, now)
+            breaker_ok(g)
             _mark_done(g, p["channel"])
             log(f"[direct] kênh {p['channel'][:12]}… đã settle đứng tên ví mình: {float(amount):.6g} FLOP"
                 + ("" if book_fn else " (" + network + ", không ghi sổ)"))
@@ -1764,7 +1884,7 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                     to_finalize.append(p["channel"])
                 keep.append(p)
                 continue
-            if (age >= RECOVER_AFTER_SEC and kind in ("open", "missing") and not p.get("rec_tx")
+            if (age >= RECOVER_FIRST_SEC and kind in ("open", "missing") and not p.get("rec_tx")
                     and now - int(p.get("rec_at") or 0) >= RECOVER_RETRY_SEC
                     and int(p.get("rec_tries") or 0) < RECOVER_MAX_TRIES):
                 to_recover.append(p["channel"])        # quá hạn mà chưa xong: thử lấy lại escrow (chain tự kiểm hạn)
@@ -1955,6 +2075,8 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
         return done("hold_unknown", reason="lượt trước không rõ kết quả — chờ đối soát trước khi mở kênh mới")
     if int(g.get("wait_until") or 0) > now:
         return done("backoff", reason=f"nghỉ tới {g['wait_until']} ({g.get('wait_why', '')})")
+    if breaker_check(g, now, alert, log):                            # kênh bị hoàn lúc đối soát cũng tính
+        return done("fail_breaker", reason=str((g.get("fail_run") or {}).get("last") or "") or None)
     if not plist:
         return done("unconfigured", reason="chưa có đề bài (FLOP_GATEWAY_PROMPTS / FLOP_KIBBLE_REQUEST_QUESTIONS)")
     waiting_index = [p for p in keep if not p.get("error")]
@@ -2084,17 +2206,39 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
     if len(rr) > 1 and miner_channels_fn is not None and _health_on():
         _rank = {"ok": 0, "unknown": 1, "new": 1, "stale": 2}
         def _tier(st_m):
-            # Tỉ lệ PAID đã lưu (đọc lượt này, hoặc lượt trước khi explorer sập, còn trong HEALTH_CACHE_SEC).
+            # Tỉ lệ PAID đã lưu (đọc lượt này, hoặc lượt trước khi explorer sập, còn trong HEALTH_CACHE_SEC), trộn với
+            # kết cục của chính ví (OWN_WEIGHT).
             r = st_m.get("rate")
             try:
                 fresh = 0 <= now - int(r[2]) <= HEALTH_CACHE_SEC
             except (TypeError, ValueError, IndexError):
                 fresh = False
-            return rate_tier(r) if fresh else 5
+            net = rate_tier(r) if fresh else 5
+            own = rate_tier(own_rate(st_m, now))
+            return round((1 - OWN_WEIGHT) * net + OWN_WEIGHT * own, 2)
+
+        _status = {}
+
+        def _bad(m):
+            # Trạng thái explorer của miner, MỘT lần mỗi lượt; explorer sập thì không chấm.
+            k = _mkey(m["miner"])
+            if k not in _status:
+                info = None
+                if miner_info_fn is not None and not _explorer["down"]:
+                    try:
+                        info = miner_info_fn(m["miner"])
+                    except Exception:
+                        info = None
+                _status[k] = miner_status_bad(info)
+                if _status[k]:
+                    log(f"[direct] miner {m['miner'][:8]}… trên explorer: {_status[k]} — xếp cuối")
+            return _status[k]
 
         def _order(m):
             h = health(m)
             st_m = mstate(m)
+            if _bad(m):
+                return (3, 1, 0, int(st_m.get("last_used") or 0))
             if h[0] == "ok" and h[3] is True and not int(st_m.get("fail_streak") or 0):
                 # khoẻ: tỉ lệ PAID cao trước; cùng bậc thì lần lượt, lâu chưa dùng trước
                 return (0, 0, -_tier(st_m), int(st_m.get("last_used") or 0))
@@ -2377,6 +2521,10 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                       f"kênh mà không biết id. Ngừng miner này {UNKNOWN_HOLD_SEC // 3600}h; kiểm ví {addr[:8]}… trên "
                       "explorer/RPC.")
                 last = ("unknown_outcome", "CLI quá giờ, không rõ kết quả")
+                breaker_fail(g, m["miner"], "CLI quá giờ, không rõ kết quả", now)
+                if breaker_check(g, now, alert, log):
+                    last = ("fail_breaker", "CLI quá giờ, không rõ kết quả")
+                    break
                 continue                               # quá giờ thường do RIÊNG miner đó (không xác nhận): miner khác vẫn thử
             if rc == 0:
                 res = last_json(so) or {}
@@ -2420,6 +2568,7 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                 st["sessions"] = int(st.get("sessions") or 0) + 1
                 st.pop("fail_streak", None)
                 st["own_ok"] = now
+                breaker_ok(g)
                 log(f"[direct] phiên với miner {m['miner'][:8]}… xong, kênh {ch[:12]}… "
                     f"({res.get('completion_tokens') or '?'} token, escrow {max_flop}) — chờ explorer finalized để ghi sổ")
                 last = ("opened", "")
@@ -2490,6 +2639,8 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                           f"{msg[:120]}) — có thể đã mở kênh. Ngừng miner này {UNKNOWN_HOLD_SEC // 3600}h, tìm kênh của "
                           f"ví {addr[:8]}… trên explorer.")
                 last = ("unknown_outcome", msg)
+                breaker_fail(g, m["miner"], msg, now)
+                breaker_check(g, now, alert, log)
                 break                                  # "outcome unknown" thường do RPC/chain: miner kế cũng sẽ gặp
             if refused and not has_ch and any(x in low for x in _RPC_DOWN_MARKERS):
                 g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")
@@ -2505,6 +2656,10 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
             if streak > 1:
                 log(f"[direct] miner {m['miner'][:8]}… lỗi {streak} lần liền — nghỉ {wait // 3600}h")
             last = ("no_offer" if "no live signed offer" in msg.lower() else "error", msg)
+            breaker_fail(g, m["miner"], msg, now)
+            if breaker_check(g, now, alert, log):
+                last = ("fail_breaker", msg)
+                break
     finally:
         if work:
             shutil.rmtree(work, ignore_errors=True)
