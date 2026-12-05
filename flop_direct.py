@@ -670,7 +670,8 @@ REFUND_FEE_RATIO = Decimal("1.4")
 REFUND_SAFETY = Decimal("1.5")
 FAUCET_CYCLE_SEC = 26 * 3600         # faucet cấp lại mỗi 24h (+ chậm do faucet bận)
 FEE_STUCK_SEC = 20 * 3600            # có tiền mà phí quá cao để mở suốt chừng này, chu kỳ chưa chi: báo (fee_stuck)
-FORCE_AFTER_OK_SEC = 20 * 3600       # phiên thành công gần hơn chừng này: chu kỳ đã có chi, không ép mở lúc phí cao
+NEW_FUNDS_FLOP = Decimal("1")        # số dư tăng từ chừng này trở lên giữa hai lượt = tiền mới về: đồng hồ chờ phí tính lại
+FAUCET_LATE_SEC = 30 * 3600          # chu kỳ đã chi mà chừng này chưa có tiền mới (faucet cấp lại mỗi 24h): faucet_late
 FEE_LAST_MAX_AGE_SEC = 2 * 3600     # RPC lỗi: dùng phí đọc gần nhất nếu chưa quá chừng này
 MIN_FIT_ESCROW = Decimal("0.5")      # escrow thu nhỏ theo số dư dưới mức này thì thôi (= mức chi tối thiểu để faucet
                                      # cấp lại, minimumRefillSpendFlop)
@@ -2283,6 +2284,7 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
 
     # Phí mạng: đọc MỘT lần mỗi lượt (trước khi đọc số dư, để escrow chừa đủ phí).
     fee_est = None
+    recheck_fw = None          # mở vì phí THẤP (không phải ép sau giờ chờ): đọc lại phí ngay trước khi gọi CLI
     if fee_fn is not None:
         try:
             fee_est = fee_fn()
@@ -2308,15 +2310,33 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
         if raw is not None and raw < MIN_FIT_ESCROW:
             g.pop("fee_wait", None)               # chưa có tiền để chi: giờ chờ tính lại từ khi faucet về
         else:
+            # CHU KỲ faucet = từ lúc ví có tiền (lượt đầu thấy đủ tiền, hoặc tiền mới về sau khi chu kỳ trước đã chi)
+            # tới lượt kế tiếp như thế. Mốc `since` giữ SUỐT chu kỳ — kể cả khi đã mở phiên: phiên rồi bị HOÀN thì đồng
+            # hồ chờ không tính lại từ lúc hoàn (05/12: ép mở lúc 12h hỏng, hoàn -> ép lại lúc ~24h, sau giờ faucet).
             fw = g.get("fee_wait") if isinstance(g.get("fee_wait"), dict) else {}
             since = int(fw.get("since") or now)
+            try:
+                prev_raw = Decimal(str(fw["raw"])) if fw.get("raw") is not None else None
+            except (ArithmeticError, ValueError, TypeError):
+                prev_raw = None
+            # Đã có chi TÍNH ĐƯỢC (PAID, hoặc phiên CLI xong còn chờ đối soát) kể từ mốc chu kỳ: không ép mở phần dư
+            # lúc phí cao, không báo fee_stuck — chỉ mở khi phí xuống thấp.
+            recent_ok = cycle_spent(g, ms, now, now - since + 1)
+            # Chu kỳ đã chi mà tiền MỚI về (faucet cấp lại): chu kỳ mới, đồng hồ chờ tính từ bây giờ. Escrow hoàn trong
+            # chu kỳ CHƯA chi không mở chu kỳ mới (vẫn phải chi trước lượt faucet sau).
+            if recent_ok and raw is not None and prev_raw is not None and raw >= prev_raw + NEW_FUNDS_FLOP:
+                since, recent_ok = now, False
             high = fmax > 0 and fee_est > fmax
-            # Đã có phiên chi thành công trong chu kỳ faucet này (vd. phần chừa phí còn lại sau phiên PAID): không cần
-            # ép mở lúc phí cao — chỉ mở khi phí xuống thấp.
-            recent_ok = cycle_spent(g, ms, now, FORCE_AFTER_OK_SEC)
+            fw_new = {"since": since, "raw": float(raw) if raw is not None else fw.get("raw")}
+            g["fee_wait"] = dict(fw_new, fee=float(fee_est))
+            # Đã chi mà quá lâu không có tiền mới: faucet không cấp lại (claim lỗi / bị từ chối) — watchdog phải báo.
+            late = recent_ok and now - since >= FAUCET_LATE_SEC
+            late_reason = (f"chu kỳ faucet bắt đầu {(now - since) // 3600}h trước, đã chi, chưa thấy faucet cấp lại "
+                           "— kiểm tác vụ nhận faucet")
             if high and (now - since < wait_max or recent_ok):
-                g["fee_wait"] = {"since": since, "fee": float(fee_est)}
                 left_h = (wait_max - (now - since)) / 3600
+                if late:
+                    return done("faucet_late", reason=late_reason)
                 return done("fee_wait", reason=(f"phí mở kênh ~{fee_est:.3f} FLOP > {_flop_str(fmax)} — chờ phí thấp "
                                                 + ("(đã chi trong chu kỳ faucet này)" if recent_ok
                                                    else f"(còn tối đa {max(0.0, left_h):.1f}h rồi mở luôn)")))
@@ -2324,7 +2344,8 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                 # Có tiền nhưng chừa phí mở + phí hoàn xong không còn đủ một phiên: chờ phí xuống (hệ số dao động
                 # mạnh từng phút), KHÔNG báo "hết tiền" — trừ khi đã kẹt quá FEE_STUCK_SEC mà chu kỳ chưa có chi
                 # (faucet sắp/đã không cấp lại): fee_stuck, watchdog báo.
-                g["fee_wait"] = {"since": since, "fee": float(fee_est)}
+                if late:
+                    return done("faucet_late", reason=late_reason)
                 stuck = now - since >= FEE_STUCK_SEC and not recent_ok
                 return done("fee_stuck" if stuck else "fee_wait", reason=(f"phí mở kênh ~{fee_est:.3f} FLOP: chừa phí mở + phí hoàn thì "
                                                 f"{_flop_str(max(Decimal(0), raw).quantize(Decimal('0.01')))} FLOP "
@@ -2332,6 +2353,8 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
             if high:
                 log(f"[direct] phí mở kênh ~{fee_est:.3f} FLOP vẫn cao sau {(now - since) // 3600}h chờ — mở luôn "
                     "(faucet chỉ cấp lại khi ví đã chi)")
+            elif fmax > 0:
+                recheck_fw = fw_new
 
     # Thứ tự thử: xoay vòng như cũ, rồi xếp ỔN ĐỊNH theo sức khoẻ — đang trả > chưa rõ/mới > ngừng trả; trong nhóm "đang
     # trả", miner có kênh PAID GẦN NHẤT đứng trước. Xếp theo SỐ kênh PAID trong 3 giờ (trước đây) để miner chạy nhiều mà
@@ -2639,6 +2662,23 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
             if cfg.get("max_duration"):
                 cmd += ["--max-duration", str(int(cfg["max_duration"]))]
             cmd += ["--via", cfg["via"]]
+            # Hệ số phí dao động mạnh: 05/12 đo trên chain, sau lúc phí <= 0.6 thì ~60 giây sau phí trung vị đã 1.69,
+            # mà giữa lần đọc ở chốt phí và lúc CLI gửi giao dịch còn chọn miner (đọc explorer, có khi cả phút) và nạp
+            # khoá (kéo image). Đọc lại NGAY trước khi gọi CLI (CLI gửi giao dịch trong ~20 giây): phí đã vượt ngưỡng thì
+            # bỏ lượt này, giữ nguyên đồng hồ chờ. Đọc lỗi thì dùng số đọc ở chốt (mới vài chục giây).
+            if recheck_fw is not None and fee_fn is not None:
+                try:
+                    f2 = fee_fn()
+                    f2 = Decimal(str(f2)) if f2 is not None else None
+                except Exception:
+                    f2 = None
+                if f2 is not None and f2.is_finite() and f2 >= 0:
+                    out["fee_recheck"] = float(f2)
+                    if f2 > fmax:
+                        g["fee_wait"] = dict(recheck_fw, fee=float(f2))
+                        last = ("fee_wait", f"phí mở kênh vừa lên ~{f2:.3f} FLOP > {_flop_str(fmax)} ngay trước khi mở "
+                                            "— chờ phí thấp lượt sau")
+                        break
             hp = health(m)
             if hp[0] == "stale":
                 # Chỉ tính là đã thăm dò khi THẬT SỰ gọi CLI mở phiên: dừng ở chốt trước (RPC chưa sẵn sàng, trần ngày,
@@ -2729,7 +2769,6 @@ def run_step(state: dict, *, agent_key, now: int, network: str, fetch_channel, p
                 st.pop("fail_streak", None)
                 st["own_ok"] = now
                 breaker_ok(g)
-                g.pop("fee_wait", None)                # phiên thành công: đồng hồ chờ phí của chu kỳ này xong
                 log(f"[direct] phiên với miner {m['miner'][:8]}… xong, kênh {ch[:12]}… "
                     f"({res.get('completion_tokens') or '?'} token, escrow {max_flop}) — chờ explorer finalized để ghi sổ")
                 last = ("opened", "")
