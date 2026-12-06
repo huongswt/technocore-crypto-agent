@@ -36,7 +36,8 @@ jobs:
     # Run thường ~1–2 phút (dài nhất đo được ~7,4 phút, faucet có thể chờ trong run ~10 phút).
     # Mặc định GitHub là 6 GIỜ: một run treo sẽ giữ hàng đợi `concurrency` và mọi run sau
     # phải chờ (~72 run lỡ). 20 phút là đủ rộng cho run thật, đủ ngắn để không mất nửa ngày.
-    timeout-minutes: 20
+    # Fork: offer m50 co maxDuration 3600 s -> phien can ~63 phut an toan (FLOP_DIRECT_RUN_BUDGET_SEC=4200).
+    timeout-minutes: 80
     env:
       # Có deploy key của lõi private không (fork không có secret này -> false). Secret không dùng trực tiếp trong `if:`.
       HAS_CORE: ${{ secrets.CORE_DEPLOY_KEY != '' }}
@@ -86,6 +87,14 @@ jobs:
               print("fork patch: always-watch-fee applied")
           else:
               print("::warning title=Fork patch::khong tim thay doan canh phi — bo qua")
+          a = "agent_cron.py"
+          t = open(a, encoding="utf-8").read()
+          o2 = "min(1080.0, _env_float(\"FLOP_DIRECT_RUN_BUDGET_SEC\""
+          if o2 in t:
+              open(a, "w", encoding="utf-8").write(t.replace(o2, "min(4500.0, _env_float(\"FLOP_DIRECT_RUN_BUDGET_SEC\"", 1))
+              print("fork patch: direct run budget cap 4500 s applied")
+          else:
+              print("::warning title=Fork patch::khong tim thay tran 1080 s — bo qua")
           PY
 
       - name: Set up Python
