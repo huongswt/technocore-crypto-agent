@@ -48,7 +48,10 @@ jobs:
       # mà tải hỏng -> run FAIL (cảnh báo Telegram), không âm thầm chạy bản cũ. Job không push gì nên bản private không
       # bao giờ bị commit ngược vào repo công khai.
       - name: Load private core
+        id: core
         if: env.HAS_CORE == 'true'
+        # Fork: khoa chua duoc chap nhan thi van chay ban cong khai (co canh bao), khong de bot dung chi tieu.
+        continue-on-error: true
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5 (pinned)
         with:
           repository: thanhphuc85/technocore-core
@@ -56,8 +59,12 @@ jobs:
           path: .core
           persist-credentials: false
 
+      - name: Warn private core missing
+        if: env.HAS_CORE == 'true' && steps.core.outcome != 'success'
+        run: echo "::warning title=Private core::khong tai duoc technocore-core (deploy key bi tu choi) -> chay ban cong khai"
+
       - name: Overlay private core
-        if: env.HAS_CORE == 'true'
+        if: env.HAS_CORE == 'true' && steps.core.outcome == 'success'
         run: |
           n=$(find .core -maxdepth 1 -name '*.py' ! -name 'test_*' | wc -l)
           if [ "$n" -eq 0 ]; then echo "::error title=Loi private::khong co file .py nao trong technocore-core"; exit 1; fi
