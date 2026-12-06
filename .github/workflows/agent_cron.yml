@@ -72,6 +72,22 @@ jobs:
           echo "core=private@$(git -C .core rev-parse --short HEAD) files=$n"
           rm -rf .core
 
+      # Fork: qua FEE_WAIT_H ma chua chi, ban goc bo canh phi de "ep mo" o phi hien tai — vi it tien thi ep khong noi
+      # (fee_stuck) nen khong bao gio mo. Nguoi dung chi muon mo khi phi <= FLOP_DIRECT_FEE_MAX: luon canh phi khi phi cao.
+      - name: Fork patch - always watch fee
+        run: |
+          python3 - <<'PY'
+          p = "flop_direct.py"
+          s = open(p, encoding="utf-8").read()
+          old = "if high and (now - since < wait_max or recent_ok) and watch_s > 0 and raw is not None and not late:"
+          new = "if high and watch_s > 0 and raw is not None and not late:"
+          if old in s:
+              open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+              print("fork patch: always-watch-fee applied")
+          else:
+              print("::warning title=Fork patch::khong tim thay doan canh phi — bo qua")
+          PY
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (pinned)
         with:
