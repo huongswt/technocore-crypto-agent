@@ -563,7 +563,20 @@ jobs:
           # Chỉ ép telemetry khi TICK ô force_broadcast lúc chạy tay — KHÔNG suy từ event_name,
           # vì nhịp chính (cron-job.org) cũng là workflow_dispatch.
           FORCE_BROADCAST: ${{ github.event.inputs.force_broadcast }}
-        run: python agent_cron.py
+        shell: bash
+        run: |
+          set -o pipefail
+          python agent_cron.py 2>&1 | tee agent_run.log
+
+      # Fork: dua cac dong [direct]/[role] len annotation (doc duoc qua API cong khai, khong can dang nhap).
+      - name: Fork - direct status annotations
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          [ -f agent_run.log ] || exit 0
+          grep -E '\[(direct|role)\]' agent_run.log | tail -n 8 | cut -c1-300 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::notice title=direct::$l"; done
+          rm -f agent_run.log
 
       # Cảnh báo Discord khi run LỖI/outage (NHẸ, gated OFF nếu chưa đặt secret DISCORD_WEBHOOK_URL).
       # Bắn trên MỌI failure (crash / timeout / outage-exit-1) kèm link log. Không bao giờ làm fail
