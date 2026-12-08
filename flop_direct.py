@@ -59,8 +59,8 @@ KEY = "flop_direct"
 # v0.1.603 (= releases.json cli.latest 04/12; CLI 0.11.0, SDK 0.15.0, runtime-compatibility tới 1014047): testnet nâng
 # runtime lên 1014047 ngày 04/12 -> v0.1.567 bị SDK từ chối trước khi mở kênh ("Unsupported runtime spec version
 # 1014047"), không mất phí nhưng không chi được. Đã đối chiếu layer app: mọi cờ CLI agent dùng còn nguyên.
-DEFAULT_IMAGE = ("ghcr.io/flop-labs/flop-core/cli:v0.1.603"
-                 "@sha256:0fc95ddf448743c3c83230b80ecc1fc110984e1d32e3f57ed73a17d6e2bdc8e5")
+DEFAULT_IMAGE = ("ghcr.io/flop-labs/flop-core/cli:v0.1.650"
+                 "@sha256:46b006e0454e4b7f74d3c6dadb340c10caf0cd02a2f0bcec5db57089b4aa57bf")
 # ESCROW LÀ CHI PHÍ: SDK (compute-channel/session-estimate) ghi "A cooperative spot settle pays the whole escrow
 # to the miner (D-0403), so the escrow is the cost, not a ceiling". Không đặt FLOP_DIRECT_MAX_FLOP -> escrow =
 # minEscrow của offer miner công bố (mức thấp nhất miner nhận), kẹp dưới FLOP_DIRECT_ESCROW_CAP.
