@@ -510,7 +510,8 @@ jobs:
           FLOP_DIRECT_ALLOW_FORCE: ${{ vars.FLOP_DIRECT_ALLOW_FORCE }}
           FLOP_DIRECT_DENY_MINERS: ${{ vars.FLOP_DIRECT_DENY_MINERS }}
           # Image CLI ghi đè: BẮT BUỘC ghim digest (…@sha256:<64 hex>) — container nhận khoá ví.
-          FLOP_DIRECT_IMAGE: ${{ vars.FLOP_DIRECT_IMAGE }}
+          # Fork 08/12: biến repo còn ghim CLI cũ; runtime 1014049 cần v0.1.650 (flop.network/releases.json).
+          FLOP_DIRECT_IMAGE: "ghcr.io/flop-labs/flop-core/cli:v0.1.650@sha256:46b006e0454e4b7f74d3c6dadb340c10caf0cd02a2f0bcec5db57089b4aa57bf"
           # Mạng của container CLI: bridge (mặc định) | host (như trước, chỉ khi CLI cần dịch vụ trên chính máy chạy).
           FLOP_DIRECT_DOCKER_NETWORK: ${{ vars.FLOP_DIRECT_DOCKER_NETWORK }}
           # Bộ canh chi thật (testnet): báo Telegram sau N run liền không có phiên spent_onchain.
