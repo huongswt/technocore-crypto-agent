@@ -439,7 +439,8 @@ jobs:
           FLOP_DIRECT_ENDPOINT: ${{ vars.FLOP_DIRECT_ENDPOINT }}
           # NHIỀU miner độc lập, xoay vòng (thay cho MINER/ENDPOINT): mỗi dòng (hoặc ';' / ',')
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
-          FLOP_DIRECT_MINERS: ${{ vars.FLOP_DIRECT_MINERS }}
+          # Fork 08/12: miner cọc thấp (gpupark minEscrow 0.1, bitctrl 0.5), tỉ lệ PAID cao; đặt thẳng ở đây.
+          FLOP_DIRECT_MINERS: "5Eyat11Hyra77gR8GL3CJ2dBbiC4VYT9kFr5S9uaPbXwTeH7 https://m3.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EFaK3QBnFGuhXQv5NyUfYaPjvQt7rxzdEBptUQWK8cFsQvS https://m7.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5ESBP73JpWc1Dov2UusTgNWp285qYP9rdqN6spe7dmp7k5Z1 https://m6.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5GLLCH4yuUCs8tyMTNF18MLB98mVPwccjvNzTQ5ABzVYimaC https://flopminer1.bitctrl.io:43002 qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: ${{ vars.FLOP_DIRECT_MAX_PER_RUN }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
@@ -469,7 +470,8 @@ jobs:
           # lệch ±JITTER_PCT (mặc định 20). Cộng dồn: lượt lỗi thì lượt sau đuổi kịp. PACE=off -> chi dồn như cũ.
           FLOP_DIRECT_PACE: ${{ vars.FLOP_DIRECT_PACE }}
           # FLOP chừa lại cho phí giao dịch khi thu escrow theo số dư ví (mặc định 0.5).
-          FLOP_DIRECT_FEE_RESERVE: ${{ vars.FLOP_DIRECT_FEE_RESERVE }}
+          # Fork 08/12: phí mạng ~0.008 FLOP -> chừa 0.05 để ví 0.57 vẫn mở được kênh 0.5.
+          FLOP_DIRECT_FEE_RESERVE: "0.05"
           # Phí mạng theo độ tắc: phí mở kênh ước tính > FEE_MAX (mặc định 0.3 FLOP; 0 = không chờ) thì chờ lượt sau,
           # tối đa FEE_WAIT_H giờ (mặc định 16) kể từ lúc ví có tiền; FEE_PER_MULT = FLOP phí mỗi đơn vị hệ số (0.011).
           FLOP_DIRECT_FEE_MAX: ${{ vars.FLOP_DIRECT_FEE_MAX }}
