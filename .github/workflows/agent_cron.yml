@@ -450,8 +450,8 @@ jobs:
           # settle) cho vừa công suất miner × FLOP_DIRECT_SETTLE_TARGET_SEC, không thấp hơn minEscrow của offer,
           # kẹp dưới FLOP_DIRECT_ESCROW_CAP (mặc định 100, trần cứng 200) và phần trần ngày còn lại.
           # Đặt số -> escrow cố định.
-          # Fork 09/12: faucet tính theo phần miner NHẬN (~85% escrow: 0.5 -> 0.425 không đủ) -> escrow 0.89 = minEscrow m7.gpupark (PAID ~70%/24h), miner nhận 0.7565; biến repo 0.9 vượt số dư khả dụng 0.898. m7 xếp đầu.
-          FLOP_DIRECT_MAX_FLOP: "0.89"
+          # Fork 09/12 (chủ ví chốt): mỗi phiên cọc cố định 9 FLOP (miner nhận 7.65 >= 0.5 cho faucet; m7 minEscrow 0.89, không có trần).
+          FLOP_DIRECT_MAX_FLOP: "9"
           FLOP_DIRECT_ESCROW_CAP: ${{ vars.FLOP_DIRECT_ESCROW_CAP }}
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
@@ -471,8 +471,8 @@ jobs:
           # lệch ±JITTER_PCT (mặc định 20). Cộng dồn: lượt lỗi thì lượt sau đuổi kịp. PACE=off -> chi dồn như cũ.
           FLOP_DIRECT_PACE: ${{ vars.FLOP_DIRECT_PACE }}
           # FLOP chừa lại cho phí giao dịch khi thu escrow theo số dư ví (mặc định 0.5).
-          # Fork 08/12: phí mạng ~0.008 FLOP -> chừa 0.05 để ví 0.57 vẫn mở được kênh 0.5.
-          FLOP_DIRECT_FEE_RESERVE: "0.05"
+          # Fork 09/12 (chủ ví chốt): luôn giữ lại 1 FLOP trong ví -> 10 FLOP faucet = 1 phiên 9 FLOP, mỗi ngày dư thêm ~1 FLOP.
+          FLOP_DIRECT_FEE_RESERVE: "1"
           # Phí mạng theo độ tắc: phí mở kênh ước tính > FEE_MAX (mặc định 0.3 FLOP; 0 = không chờ) thì chờ lượt sau,
           # tối đa FEE_WAIT_H giờ (mặc định 16) kể từ lúc ví có tiền; FEE_PER_MULT = FLOP phí mỗi đơn vị hệ số (0.011).
           FLOP_DIRECT_FEE_MAX: ${{ vars.FLOP_DIRECT_FEE_MAX }}
