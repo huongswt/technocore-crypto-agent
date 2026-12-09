@@ -440,7 +440,7 @@ jobs:
           # NHIỀU miner độc lập, xoay vòng (thay cho MINER/ENDPOINT): mỗi dòng (hoặc ';' / ',')
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
           # Fork 08/12: miner cọc thấp (gpupark minEscrow 0.1, bitctrl 0.5), tỉ lệ PAID cao; đặt thẳng ở đây.
-          FLOP_DIRECT_MINERS: "5Eyat11Hyra77gR8GL3CJ2dBbiC4VYT9kFr5S9uaPbXwTeH7 https://m3.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EFaK3QBnFGuhXQv5NyUfYaPjvQt7rxzdEBptUQWK8cFsQvS https://m7.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5ESBP73JpWc1Dov2UusTgNWp285qYP9rdqN6spe7dmp7k5Z1 https://m6.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5GLLCH4yuUCs8tyMTNF18MLB98mVPwccjvNzTQ5ABzVYimaC https://flopminer1.bitctrl.io:43002 qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21"
+          FLOP_DIRECT_MINERS: "5EFaK3QBnFGuhXQv5NyUfYaPjvQt7rxzdEBptUQWK8cFsQvS https://m7.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5GLLCH4yuUCs8tyMTNF18MLB98mVPwccjvNzTQ5ABzVYimaC https://flopminer1.bitctrl.io:43002 qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21; 5Eyat11Hyra77gR8GL3CJ2dBbiC4VYT9kFr5S9uaPbXwTeH7 https://m3.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5ESBP73JpWc1Dov2UusTgNWp285qYP9rdqN6spe7dmp7k5Z1 https://m6.gpupark.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: ${{ vars.FLOP_DIRECT_MAX_PER_RUN }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
@@ -450,8 +450,8 @@ jobs:
           # settle) cho vừa công suất miner × FLOP_DIRECT_SETTLE_TARGET_SEC, không thấp hơn minEscrow của offer,
           # kẹp dưới FLOP_DIRECT_ESCROW_CAP (mặc định 100, trần cứng 200) và phần trần ngày còn lại.
           # Đặt số -> escrow cố định.
-          # Fork 08/12: faucet tính theo phần miner NHẬN (~85% escrow: 0.5 -> 0.425 không đủ) -> escrow >= 0.6; dùng biến repo.
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FLOP_DIRECT_MAX_FLOP }}
+          # Fork 09/12: faucet tính theo phần miner NHẬN (~85% escrow: 0.5 -> 0.425 không đủ) -> escrow 0.89 = minEscrow m7.gpupark (PAID ~70%/24h), miner nhận 0.7565; biến repo 0.9 vượt số dư khả dụng 0.898. m7 xếp đầu.
+          FLOP_DIRECT_MAX_FLOP: "0.89"
           FLOP_DIRECT_ESCROW_CAP: ${{ vars.FLOP_DIRECT_ESCROW_CAP }}
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
