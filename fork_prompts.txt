@@ -1,0 +1,401 @@
+# Bo cau hoi rieng cua fork cho phien mua inference: moi dong mot cau, dong bat dau bang # bi bo qua.
+Write a Python rate limiter using a token bucket, with tests, and explain each design choice.
+Explain the Raft consensus algorithm step by step, including leader election and log repair.
+Explain ed25519 signatures from key generation to verification, for a software engineer.
+Explain how Substrate processes an extrinsic from submission to finality, step by step.
+Explain how a transformer generates one token, from input text to sampled output.
+Derive backpropagation for a two-layer network and check it with a numeric example.
+Explain B-tree indexes and show when a database ignores one, with query examples.
+Explain what happens from typing a URL to seeing the page, at every network layer.
+Explain dependency inversion with a before-and-after code example and its costs.
+Explain SQL injection with a vulnerable example and layered defenses.
+Prove that the square root of two is irrational, then extend the idea to other numbers.
+Explain supply and demand with a rent control example and the evidence on both sides.
+Explain how a transistor works and how many of them form a memory cell.
+Explain how mRNA vaccines work from injection to immune memory.
+Explain the greenhouse effect using an energy balance and simple numbers.
+Explain the causes of the First World War and how historians weigh them.
+Explain English conditionals with examples, common mistakes and ten exercises with answers.
+Write a business plan outline for a small bakery, with costs and break-even analysis.
+Create a beginner's twelve-week running plan and explain how it progresses.
+Design an AI agent that pays for its own compute, covering budget, safety and audit.
+Explain Python's asyncio event loop in depth, with examples of blocking mistakes and their fixes.
+Compare at-most-once, at-least-once and exactly-once delivery, with a worked payment example.
+Explain how a Merkle tree proves membership, with a worked example for eight leaves.
+Compare UTXO and account models on privacy, parallelism and wallet complexity.
+Explain the KV cache in LLM inference and compute its memory for an 8B model example.
+Explain the bias-variance trade-off using one dataset and three models.
+Write SQL for running totals, rankings and gaps in dates, and explain each query.
+Describe TCP congestion control and trace the window through one packet loss.
+Design a URL shortener end to end: API, storage, scaling, abuse and monitoring.
+Build a threat model for a home banking app and rank the top ten risks.
+Explain eigenvalues through geometry and compute them for a 2 by 2 matrix.
+Explain how a central bank's rate change moves through an economy, step by step.
+Derive the rocket equation and calculate fuel for a small two-stage rocket.
+Describe photosynthesis in detail and what limits its efficiency in crops.
+Describe how black holes form and how astronomers photographed one.
+Describe how the printing press changed Europe over two centuries.
+Write a short story set in a Hanoi alley at dawn, then explain its craft choices.
+Explain how to interview customers without leading them, with a full script.
+Plan a week of balanced Vietnamese meals for four, with a shopping list.
+Explain the plan-act-observe loop in agents and trace it through a research task.
+Build a Python LRU cache with expiry from scratch and analyze its time and space complexity.
+Describe how to design an idempotent payment API, including keys, storage and edge cases.
+Compare hashing, encryption and signatures, with a correct and an incorrect use of each.
+Explain payment channels from opening to dispute, with balances at every step.
+Compare int8, int4 and FP8 quantization on accuracy, speed and memory use.
+Compare gradient descent, momentum and Adam, with update equations and a worked step.
+Explain transaction isolation levels with an anomaly that each one allows or prevents.
+Explain DNS resolution in detail and how to debug a name that resolves only sometimes.
+Describe how to review a pull request well, with a checklist and sample comments.
+Explain cross-site scripting types and the defenses that stop each one.
+Derive the quadratic formula and discuss numerical problems when using it.
+Compare proof-of-work miner income with an ordinary factory's cost structure.
+Explain how lithium-ion batteries work, age and fail, and how to extend their life.
+Explain how antibiotic resistance evolves and what slows it down.
+Explain plate tectonics and the evidence that convinced scientists.
+Explain the rise and fall of the Silk Road and what traveled along it.
+Explain how to structure a persuasive essay and write a sample on city trees.
+Design an A/B test for a checkout page, including sample size and stopping rules.
+Explain how to build a household budget, with an example and common traps.
+Compare single-agent and multi-agent designs for writing a market report.
+Show how to stream a 20 GB CSV in Python without running out of memory, with full code.
+Explain the CAP theorem with three real systems and the trade-off each one makes.
+Explain Diffie-Hellman key exchange with small numbers and describe the man-in-the-middle risk.
+Describe how optimistic and zero-knowledge rollups differ, including withdrawal times and costs.
+Explain continuous batching and why it raises GPU throughput, with a small timeline.
+Explain regularization methods and describe how to choose among them in practice.
+Design a normalized schema for a small clinic and justify every table.
+Compare HTTP/1.1, HTTP/2 and HTTP/3 for a page with 60 small assets.
+Explain event sourcing and work through an order's life, including a correction.
+Describe how to manage secrets in CI pipelines, with common leaks and their fixes.
+Explain Euler's formula and show three applications in engineering.
+Explain comparative advantage with numbers for two countries and two goods.
+Describe special relativity's time dilation with the light clock and GPS example.
+Describe how CRISPR edits genes, its uses and its technical limits.
+Describe how typhoons form, strengthen and weaken, and how forecasts are made.
+Describe the Industrial Revolution's effects on workers, cities and families.
+Compare Vietnamese and English sentence structure and list typical learner errors.
+Explain cash flow versus profit with a twelve-month example for a small shop.
+Write a guide to growing vegetables on a small balcony, month by month.
+Design memory for a long-running agent: what to store, summarize and forget.
+Compare threads, processes and asyncio in Python for three workloads, with code for each.
+Walk through how consistent hashing works and show code that adds and removes nodes.
+Why is nonce reuse dangerous in signatures and stream ciphers? Show the algebra.
+Explain the role of a nonce in account-based chains and how to recover from a stuck one.
+Describe speculative decoding and work out when it helps and when it hurts.
+Describe how to build a trustworthy train, validation and test split for time series.
+Explain how to read a query plan and fix a slow join, step by step.
+Explain Linux file permissions, umask and ACLs with realistic server examples.
+Compare monoliths and microservices for a team of six, and recommend a path.
+Explain OAuth 2.0 with PKCE step by step and say what each parameter protects.
+Solve the shared-birthday problem in detail and generalize it to other sizes.
+Describe how automated market makers price trades and calculate impermanent loss.
+Explain how an induction motor works and why it needs slip.
+Explain how the heart's electrical system works and what an ECG shows.
+Explain how we measure distances to stars and galaxies, step by step.
+Compare the fall of Rome with the fall of the Han dynasty.
+Write a lesson plan teaching the past simple to eight-year-olds, with games.
+Write a product requirements document for a family calendar app.
+Explain how to prepare a home for a major storm, with a checklist and timing.
+Explain how tools are described to language models and why vague schemas fail.
+Write a Python retry decorator with exponential backoff, jitter and a deadline, plus unit tests.
+Explain vector clocks and Lamport clocks, with an example where they give different answers.
+Explain how password hashing with Argon2 works and how to choose its parameters.
+Describe how a light client verifies state without downloading the whole chain.
+Estimate the FLOPs for generating 2048 tokens with an 8B model and show every step.
+Explain precision, recall, F1 and ROC curves with a full confusion matrix example.
+Compare PostgreSQL, SQLite and MySQL for a small web product with growth plans.
+Walk through diagnosing high load on a Linux server with exact commands and readings.
+Design a feature flag system and explain safe rollout and cleanup.
+Write an incident response plan for a leaked API key at a small company.
+Explain the central limit theorem and simulate it by hand with dice averages.
+Explain inflation measures, how a price index is built and its known weaknesses.
+Walk through a heat loss calculation for a small house and rank improvements.
+Describe how sleep stages change overnight and what each seems to do.
+Describe the life of a star like the Sun from cloud to white dwarf.
+Explain how the Marshall Plan worked and debate how much it mattered.
+Explain the English article system and give fifteen graded practice items with answers.
+Explain how to price a new online course, comparing three methods with numbers.
+Plan a seven-day trip through central Vietnam by train, with costs and tips.
+Create an evaluation suite for a customer service agent, with twenty test cases.
+Explain Python's garbage collector and reference counting, and how to track down a memory leak.
+Design a distributed lock service and explain why leases and fencing tokens are needed.
+Describe how TLS 1.3 sets up a secure connection, message by message.
+Explain finality in GRANDPA and compare it with probabilistic finality in proof of work.
+Explain how temperature, top-k and top-p change output, with a worked probability table.
+Explain how decision trees, random forests and boosting differ, with a small example.
+Describe how multiversion concurrency control works and why old rows need cleaning.
+Explain how containers isolate processes using namespaces and cgroups.
+Explain technical debt with three examples and a method to prioritize repayment.
+Explain supply chain risk in open source packages and a practical defense plan.
+Prove there are infinitely many primes in two different ways.
+Analyze how halving a token's emissions affects miners under three price scenarios.
+Explain the second law of thermodynamics through engines and refrigerators.
+Explain natural selection with a numeric example over five generations.
+Explain ocean currents and how they shape the climate of three regions.
+Describe the history of writing systems, including how the Vietnamese script changed.
+Write a dialogue between a doctor and a worried patient, then annotate its tone.
+Describe how to hire a first employee, from job description to first week.
+Explain how to learn a new language in a year, with a realistic schedule.
+Describe how an agent should choose between several inference providers by evidence.
+Design a typed Python configuration loader that validates environment variables and reports errors.
+Explain two-phase commit and sagas, and work through a failed order in both.
+Explain zero-knowledge proofs through one complete example and list practical limits.
+Design an escrow contract with timeout refunds and list the attacks it must resist.
+Describe how to benchmark an LLM server fairly, including latency percentiles and warmup.
+Describe data leakage, give five realistic cases and say how to detect each.
+Design a schema for a double-entry ledger, with constraints and sample entries.
+Describe NAT traversal and how two home computers can connect directly.
+Design a notification service for email, SMS and push with retries and preferences.
+Compare passwords, passkeys and authenticator apps for a non-technical family.
+Explain modular arithmetic and use it to build a simple check digit scheme.
+Explain the prisoner's dilemma and how repeated play changes the outcome.
+Describe how a nuclear power plant works and its main safety layers.
+Describe how the kidneys filter blood and regulate salt and water.
+Describe how earthquakes are measured and why prediction remains so hard.
+Explain the 1929 crash and why it became a long depression.
+Explain how to edit a wordy paragraph, showing three rounds of revision.
+Create a marketing plan for a neighborhood gym with a small budget.
+Describe how to fix five common bicycle problems, with tools and steps.
+Explain retrieval-augmented generation and how to debug a wrong answer from it.
+Show five Python floating-point pitfalls in money code and the Decimal fix for each.
+Describe how a gossip protocol spreads membership data and estimate its convergence time.
+Compare RSA and elliptic curve cryptography on security, key size, speed and pitfalls.
+Explain maximal extractable value with a sandwich example and three mitigations.
+Explain prefill and decode phases and why they stress different parts of a GPU.
+Explain principal component analysis from intuition to computation on a tiny dataset.
+Explain write-ahead logging and walk through recovery after a crash.
+Explain systemd units and write a robust service file with comments.
+Explain the strangler pattern and plan a twelve-month legacy migration.
+Describe how phishing works and design a one-hour training session against it.
+Derive compound interest and continuous growth, with worked comparisons.
+Describe how an order book works and trace five orders through it.
+Explain how noise-cancelling headphones work, including their limits.
+Explain how clinical trials work, phase by phase, and how to read one critically.
+Explain how the James Webb telescope works and why it observes infrared light.
+Describe how container shipping reshaped world trade and port cities.
+Describe how languages change over time, with sound and meaning examples.
+Explain objectives and key results and draft a quarter for a support team.
+Explain how to buy a used laptop safely, with tests to run before paying.
+Design spending limits for an autonomous agent and explain each safeguard.
+Write a Python script that safely updates a JSON state file despite crashes, and explain why it works.
+Explain backpressure in streaming systems and design it for a three-stage pipeline.
+Explain threshold signatures and how they differ from a multisig wallet.
+Describe how a blockchain indexer handles reorganizations, with a schema and pseudocode.
+Compare grouped-query, multi-query and multi-head attention with memory calculations.
+Describe how to handle heavily imbalanced classes and compare four approaches.
+Show how to migrate a large live table without downtime, including rollback steps.
+Show how to find which process fills a Linux disk and prevent it from recurring.
+Describe how to write a design document and draft a short one for a file upload service.
+Explain least privilege and apply it to a cloud app with a database and queue.
+Explain the Monty Hall problem with three separate arguments and a variation.
+Explain auction types and compare them for selling scarce compute time.
+Compare AC and DC power transmission over long distances with loss calculations.
+Describe the nitrogen cycle and how farming has altered it.
+Describe the carbon cycle and compare natural and human carbon flows.
+Explain the history of public health in cities, from cholera to clean water.
+Write a children's story about a shy turtle and add comprehension questions.
+Analyze a fictional failing cafe and propose a ninety-day recovery plan.
+Write a guide to better sleep for shift workers, based on evidence.
+Explain how agents can prove identity with decentralized identifiers and signatures.
+Explain Python descriptors and metaclasses with one practical use of each and simpler alternatives.
+How do you diagnose a split-brain incident in a replicated database? Give a full procedure.
+Describe how a commitment scheme works and use one to build a fair coin flip.
+Explain reentrancy with vulnerable and fixed contract code and describe how to test for it.
+Explain how rotary position embeddings work and how they extend context length.
+Explain embeddings and cosine similarity, and design a small semantic search engine.
+Explain composite index column order using four queries on the same table.
+Explain subnetting and split a /22 network for four departments with workings.
+Explain semantic versioning and work through six change scenarios.
+Describe how to set up logging that helps detect a compromised account.
+Show how Gaussian elimination solves a 3 by 3 system and when it fails.
+Explain price elasticity with calculations and three business decisions it guides.
+Explain how solar panels convert light and size a system for a family home.
+Explain how neurons send signals, from resting potential to synapse.
+Explain monsoons and their effects on farming in Southeast Asia.
+Describe the Tran dynasty's defense against the Mongol invasions.
+Explain rhetorical devices with original examples and say when each one fails.
+Explain how to negotiate with a supplier, including preparation and a sample dialogue.
+Explain how to teach a child chess over eight short lessons.
+Describe how an agent should recover when a tool call has an unknown outcome.
+Refactor a 200-line Python function into testable parts: describe the method and show an example.
+Design a job scheduler that survives node failure without running any job twice.
+Explain authenticated encryption and what goes wrong when integrity is missing.
+Compare weight in Substrate with gas in Ethereum, and how each affects fee estimates.
+How can a buyer check that a remote server really ran the model it claims? Compare methods.
+Explain reinforcement learning from human feedback and its known weaknesses.
+Compare relational, document and graph databases for a social network feature.
+Describe how a reverse proxy works and configure one for two apps with TLS.
+Design an audit log that cannot be silently altered, and explain its guarantees.
+Explain prompt injection against AI agents and design layered protections.
+Explain Bayes' theorem from counting and solve three problems of rising difficulty.
+Describe network effects and explain why some platforms still lose their lead.
+Describe how an aircraft wing creates lift and correct two common myths.
+Compare viruses, bacteria and fungi in structure, spread and treatment.
+Plan a crewed trip to Mars: list the phases, risks and unsolved problems.
+Explain how the internet grew from ARPANET to the web, with turning points.
+Compare formal and informal emails in five situations and write both versions.
+Design a customer support process for a ten-person software company.
+Describe how to organize ten years of family photos and back them up.
+Compare reputation systems for agent marketplaces and the weaknesses of each.
+Write a small Python dependency resolver using topological sort, with cycle detection and tests.
+Explain quorum reads and writes with numeric examples for five and seven replicas.
+Explain timing attacks on string comparison and write a safe comparison with reasoning.
+Explain how cross-chain bridges work and analyze the main ways they have failed.
+Explain why LLM output can differ at temperature zero and how to make it reproducible.
+Walk through k-means by hand on eight points and discuss how to choose k.
+Explain database deadlocks, reproduce one in SQL and give three ways to prevent it.
+Explain Linux virtual memory, swapping and the out-of-memory killer.
+Compare REST, GraphQL and gRPC for a mobile app with slow connections.
+Explain cross-site request forgery and compare token and cookie defenses.
+Derive the formula for the sum of squares and prove it by induction.
+Explain how stablecoins hold their peg, comparing three designs and their failures.
+Explain PID control and tune one for a water heater with reasoning.
+Explain insulin and blood sugar control in healthy people and in diabetes.
+Explain how satellites stay in orbit and compare three common orbit types.
+Compare the American, French and Haitian revolutions in causes and results.
+Explain phonics for parents helping a child learn to read, with a weekly plan.
+Explain inventory management with reorder point calculations for three products.
+Explain how bread rises and give a method for fixing five common failures.
+Design a human approval flow for risky agent actions without causing fatigue.
+Explain how pytest fixtures work, including scope and teardown, and build a realistic test suite.
+Compare leader-based and leaderless replication for a shopping cart and for a ledger.
+Describe hierarchical deterministic wallets and the risk of leaking an extended public key.
+Describe how to audit a token contract: give a complete ordered checklist with reasons.
+Describe mixture-of-experts models and the routing problems they introduce at inference.
+Explain calibration of classifiers and how to fix an overconfident model.
+Design a partitioning strategy for a billion-row events table and discuss trade-offs.
+Compare WireGuard, OpenVPN and SSH tunnels for a remote worker.
+Explain property-based testing and write three useful properties for a sort function.
+Design secure session handling for a web app, including logout and theft detection.
+Explain derivatives and integrals through motion, with a complete worked problem.
+Analyze externalities and compare taxes, permits and rules for pollution.
+Describe how MRI scanners produce an image, for a curious teenager.
+Describe coral reef ecosystems and the main causes of bleaching.
+Describe how river deltas form and why the Mekong Delta is sinking.
+Describe daily life in an ancient Egyptian village using the available evidence.
+Write a product description three ways for different readers and explain the changes.
+Write a project plan for moving an office, with dependencies and risks.
+Plan a home office for a small room, covering light, posture and noise.
+Explain how to cut an agent's token costs, ranking techniques by effect.
+Show how to profile a slow Python program step by step and interpret the results.
+Explain circuit breakers, bulkheads and timeouts, and show how they work together in code.
+Explain how post-quantum signatures differ from today's and what migration would involve.
+Explain state rent and storage deposits, and how they change application design.
+Plan capacity for 50 requests per second on an 8B model, stating every assumption.
+Describe an experiment plan that proves one model change really improved results.
+Explain LSM trees and compare their read and write costs with B-trees.
+Explain how to read a packet capture of a failed TLS handshake.
+Design a plugin system for a desktop app, covering isolation and versioning.
+Describe ransomware preparation for a small clinic, covering backups and drills.
+Describe graph coloring and apply it to exam scheduling for eight courses.
+Explain how exchange rates are set and who gains when a currency weakens.
+Explain resonance with three examples and how engineers avoid damage from it.
+Explain how muscles grow and adapt to training, with evidence-based principles.
+Explain the evidence for the Big Bang and the questions it leaves open.
+Explain decolonization in Asia after 1945 through three different countries.
+Explain how to take useful notes from a textbook, with a worked example.
+Explain how to read a balance sheet, income statement and cash flow statement.
+Explain how to cut home electricity use, ranking actions by savings.
+Describe how to monitor an autonomous agent in production, with alerts and thresholds.
+Implement a thread-safe job queue in Python with priorities, cancellation and graceful shutdown.
+Describe how to test a distributed system for rare faults, with five concrete fault scenarios.
+Explain verifiable random functions and how a blockchain uses them to pick validators.
+How does a blockchain explorer compute an account's history? Design its data pipeline.
+Explain LoRA adapters, the math behind them and how servers load many at once.
+Explain the attention mechanism with a three-word numeric example.
+Write SQL that finds duplicate customers with fuzzy rules and merges them safely.
+Write a hardening guide for a fresh Linux server, ordered by impact, with reasons.
+Explain the observer, strategy and adapter patterns, each with a realistic example.
+Explain how server-side request forgery happens and how to block it in code.
+Explain Markov chains and find the long-run weather forecast in a three-state model.
+Describe moral hazard and adverse selection in insurance, with remedies.
+Walk through the design of a simple beam bridge, including loads and safety factor.
+Describe how bees communicate and why pollinators matter to food supply.
+Describe how volcanoes differ and how scientists watch them for warning signs.
+Describe how the calendar developed and why it needed several reforms.
+Describe how translators handle idioms, using ten examples and alternatives.
+Describe how to run an effective weekly meeting, with an agenda and follow-up template.
+Write a first-aid overview for hikers, including when to seek help.
+Explain the limits of language model reasoning and design checks around them.
+Explain Python packaging today: pyproject, wheels, lock files and publishing, with an example.
+Explain CRDTs and build a mergeable counter and set with worked merges.
+What does the birthday bound mean for a hash function's collision resistance? Work it out.
+Explain slashing conditions in proof of stake and how a validator avoids accidental slashing.
+Describe how paged attention manages memory and compare it with naive allocation.
+Compare batch and layer normalization, with formulas and typical uses.
+Describe a backup and restore plan for a small company, including how to test it.
+Explain signals in Linux and how a program should shut down cleanly.
+Describe how to run a blameless postmortem and write one for a fictional outage.
+Compare symmetric key rotation strategies and plan a rotation without downtime.
+Solve a linear programming problem graphically and interpret the shadow prices.
+Explain unit economics for a subscription business using a full numeric example.
+Explain how fiber optic cables carry data and what limits their range.
+Explain epidemiology's R number with a worked outbreak and interventions.
+Explain how tides work and why some coasts see one tide each day.
+Explain the Green Revolution, its gains and its side effects.
+Write a speech for a school graduation and explain its structure.
+Compare freelancing, starting a company and employment for a designer.
+Explain how to prepare for a job interview, with sample answers and practice steps.
+Design an agent that reviews code changes, including prompts and quality measures.
+Write a Python log parser that finds the top error patterns in a file and explain its regexes.
+Design a globally unique ID generator and analyze collisions, ordering and clock drift.
+Explain certificate transparency and how it detects a wrongly issued certificate.
+Compare on-chain and off-chain governance, with the failure modes of each.
+Explain tokenization with byte-pair encoding and merge a small corpus by hand.
+Explain why deep networks suffer vanishing gradients and the remedies that work.
+Explain connection pooling, how to size a pool and the symptoms of a bad size.
+Describe how load balancers pick a backend and compare four algorithms.
+Design an API pagination scheme and compare offset with cursor methods.
+Explain secure file upload handling, from the browser to storage, with checks.
+Explain Newton's method, run four iterations by hand and show a failure case.
+Describe how economists separate correlation from causation, with three study designs.
+Describe how heat pumps exceed 100 percent efficiency without breaking physics.
+Describe the human gut microbiome and separate solid findings from hype.
+Compare five methods of removing carbon dioxide, with costs and limits.
+Describe the history of money from shells to digital payments.
+Explain phrasal verbs with twenty common examples grouped by meaning.
+Explain customer lifetime value and churn, with a spreadsheet-style example.
+Describe how to learn basic guitar in three months, week by week.
+Explain how open agent protocols let tools interoperate, and their security risks.
+Compare dataclasses, attrs and pydantic with examples and say when to choose each.
+Explain Byzantine fault tolerance and why it needs more than two thirds honest nodes.
+Describe Shamir secret sharing with a small numeric example and its operational risks.
+Explain transaction fee markets and simulate a base fee over six blocks by hand.
+Compare GPU, TPU and CPU inference for small models, including cost per million tokens.
+Describe how to evaluate a chatbot, combining automatic, human and adversarial tests.
+Design full-text search inside PostgreSQL and explain ranking and its limits.
+Explain pipes, redirection and exit codes in Bash, with a reliable script example.
+Explain caching strategies and invalidation for a news website with code sketches.
+Write a security checklist for a crypto wallet user and justify every item.
+Describe Fourier series intuitively and approximate a square wave with four terms.
+Explain game theory's Nash equilibrium through a pricing contest of two shops.
+Explain quantum tunneling and two devices that depend on it.
+Explain how vision works from light entering the eye to recognition.
+Explain how exoplanets are found and what can be learned about their air.
+Explain how women won voting rights in three countries by different routes.
+Plan a two-thousand-word article on urban farming, with outline and opening section.
+Plan the launch of an open source tool, from documentation to first contributors.
+Explain how to compare home internet plans and diagnose weak Wi-Fi.
+Write a runbook for an agent that has started repeating the same action.
+Implement binary search variants in Python and prove that each loop invariant holds.
+Describe an outbox pattern for reliable events and show the tables and worker logic.
+Explain how secure enclaves attest to code and which threats they do not cover.
+Describe how runtime upgrades work on Substrate chains and how clients should prepare.
+Explain structured output decoding with a grammar and describe its failure modes.
+Explain Bayesian updating with a medical test example and common reasoning errors.
+Explain how to store time zones correctly, with five mistakes and the fixes.
+How does WebSocket differ from server-sent events and polling? Compare for three apps.
+Describe how to estimate software work honestly and communicate uncertainty.
+Explain zero trust networking and plan its adoption for a 40-person company.
+Explain combinations and permutations through ten varied counting problems.
+Compare fixed and usage-based pricing for cloud services, with break-even maths.
+Compare hydrogen fuel cells and batteries for trucks, with energy calculations.
+Describe how DNA is copied and repaired, and what happens when repair fails.
+Describe how ice cores record past climates and how they are dated.
+Describe the space race and its lasting effects on science and politics.
+Explain how to give constructive feedback on writing, with sample comments.
+Explain how small sellers can handle returns fairly and limit abuse.
+Create a decluttering plan for a small apartment over four weekends.
+Compare fine-tuning, prompting and retrieval for adapting an agent to a company.

@@ -95,6 +95,18 @@ jobs:
               print("fork patch: direct run budget cap 4500 s applied")
           else:
               print("::warning title=Fork patch::khong tim thay tran 1080 s — bo qua")
+          # Bo cau hoi: doc fork_prompts.txt (moi dong mot cau), khong co file thi dung bien FLOP_GATEWAY_PROMPTS nhu cu.
+          # Ban goc chi lay 200 cau dau -> nang len 1000.
+          t = open(a, encoding="utf-8").read()
+          o3 = 'raw = [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]'
+          n3 = ('raw = [p.strip() for p in open("fork_prompts.txt", encoding="utf-8") '
+                'if p.strip() and not p.startswith("#")] if os.path.exists("fork_prompts.txt") else []\n'
+                '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]')
+          if t.count(o3) == 1 and t.count("raw[:200]") == 2:
+              open(a, "w", encoding="utf-8").write(t.replace(o3, n3).replace("raw[:200]", "raw[:1000]"))
+              print("fork patch: fork_prompts.txt applied")
+          else:
+              print("::warning title=Fork patch::khong tim thay doan doc bo cau hoi — bo qua")
           # Faucet async (flop.network/llms.txt 10/12): /chain asyncClaims=true -> gửi "async": true. 202 = faucet đã giữ chỗ:
           # GIỮ nonce, lượt sau gửi lại cùng nonce để lấy kết quả (không bao giờ trả hai lần).
           c = "flop_agent_claim.py"
