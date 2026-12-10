@@ -4759,7 +4759,12 @@ def test_every_documented_flop_variable_is_mapped_by_the_workflow():
     not_for_actions = {"FLOP_DIRECT_CLI",   # CLI cục bộ cho máy KHÔNG có Docker (VPS); Actions chạy image Docker
                        "FLOP_TX_UA",        # User-Agent của adapter mempool cũ — bị chặn trên testnet
                        "FLOP_TCLK_X402_ENABLED"}   # rail x402 chưa nối trong agent_cron (submit_fn/read_fn = None)
-    assert sorted(real - mapped - not_for_actions) == []
+    # Fork: các biến chủ ví chốt cứng trong workflow (Variable cũ của repo không được ghi đè). Chỉ miễn khi đúng là
+    # đang có giá trị cứng — xoá dòng đó khỏi workflow thì test vẫn báo thiếu.
+    literal = set(_re.findall(r'^\s+([A-Z][A-Z0-9_]+):\s*"[^"]+"\s*$', wf, _re.M))
+    fork_pinned = literal & {"FLOP_DIRECT_MINERS", "FLOP_DIRECT_MAX_FLOP", "FLOP_DIRECT_MAX_TOKENS",
+                             "FLOP_DIRECT_FEE_RESERVE", "FLOP_DIRECT_IMAGE"}
+    assert sorted(real - mapped - not_for_actions - fork_pinned) == []
 
 
 # ── sổ testnet ĐẦY (200 dấu ghi sổ + bảng giờ/ngày) vượt 8192 ngay cả khi bỏ hết entries ──────────────────────────────
