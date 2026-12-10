@@ -474,7 +474,7 @@ jobs:
           # NHIỀU miner độc lập, xoay vòng (thay cho MINER/ENDPOINT): mỗi dòng (hoặc ';' / ',')
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
           # Fork 10/12 tối: đổi theo tỉ lệ PAID mới đo (bỏ snipe-02, bitctrl1 đang hỏng; outcrop m28 đòi 0.95).
-          FLOP_DIRECT_MINERS: "5GR1pQgDzNQdjuQ9u1xJg6twwaw9fRXAhXF4drhfXGP7wmih https://miner2.flockminer.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5CX9KkqMZT9YDr8Rx8d5PjeA142LdTNg81DtqgW1MXJffYge https://m14-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5H9PmC76RS32Qp8wuZqUv3W97ZVRxvZufHDrgkNAREwRGVNG https://flopminer2.bitctrl.io:12302 qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EoCfs2LQRFXuK8PgkGTdtmDYCHiSC6fzjJQRbqGY94pw3yE https://m10-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5FjF2JMoU8Z5Twc2nRKyMTV3QTV6R61Zh9MWhT3xGsmqytk8 https://m7.degenerd.duckdns.org qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21"
+          FLOP_DIRECT_MINERS: "5GR1pQgDzNQdjuQ9u1xJg6twwaw9fRXAhXF4drhfXGP7wmih https://miner2.flockminer.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5CX9KkqMZT9YDr8Rx8d5PjeA142LdTNg81DtqgW1MXJffYge https://m14-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5H9PmC76RS32Qp8wuZqUv3W97ZVRxvZufHDrgkNAREwRGVNG https://flopminer2.bitctrl.io:12302 qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EFe29q9Gy58K3jD8W7fauuCkXtZnFuNc3Vo616qMAk1cuUX https://m11-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: ${{ vars.FLOP_DIRECT_MAX_PER_RUN }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
@@ -525,7 +525,7 @@ jobs:
           # 0 = tắt), chạm FEE_MAX là mở ngay — phí thấp chỉ kéo dài 10-20 giây.
           FLOP_DIRECT_FEE_WATCH_SEC: ${{ vars.FLOP_DIRECT_FEE_WATCH_SEC }}
           # Cầu dao toàn ví: N phiên liền thất bại trên >= 2 miner -> ngừng mở kênh (mặc định 4; 0 = tắt).
-          FLOP_DIRECT_FAIL_BREAKER: ${{ vars.FLOP_DIRECT_FAIL_BREAKER }}
+          FLOP_DIRECT_FAIL_BREAKER: ${{ vars.FLOP_DIRECT_FAIL_BREAKER || '8' }}
           # Hạn riêng của bước mua trực tiếp (giây từ đầu lượt, mặc định 1020, trần 1080): phiên phải sống quá
           # maxDuration của kênh để SDK tự thu hồi kênh hỏng.
           FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FLOP_DIRECT_RUN_BUDGET_SEC }}
