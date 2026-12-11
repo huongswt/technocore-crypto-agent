@@ -126,14 +126,26 @@ jobs:
               print("fork patch: escrow theo so du applied")
           else:
               print("::warning title=Fork patch::khong tim thay doan dinh escrow — bo qua")
-          # 11/12: RPC testnet tra 429 phan lon thoi gian -> doi trong luot (toi da 4 phut, cach 10 s) thay vi bo ca luot.
+          # 11/12: RPC testnet tra 429 phan lon thoi gian -> doi trong luot (toi da 8 phut, cach 5 s, giu ket noi) thay vi bo ca luot.
           t = open(a, encoding="utf-8").read()
           o5 = "            return direct_rpc_not_ready(rpc_call)\n"
-          n5 = ("            why, until = direct_rpc_not_ready(rpc_call), time.time() + 240\n"
-                "            while why and time.time() < until:\n"
-                "                time.sleep(10)\n"
-                "                why = direct_rpc_not_ready(rpc_call)\n"
-                "            return why\n")
+          n5 = '''            why, until, _ss = direct_rpc_not_ready(rpc_call), time.time() + 480, requests.Session()
+                      def _fast(method, params):
+                          for k in range(1 if method == "chain_getFinalizedHead" else 4):
+                              if k:
+                                  time.sleep(1)
+                              r = _ss.post(rpc_url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                                           headers={"User-Agent": UA}, timeout=10)
+                              if r.status_code != 429:
+                                  break
+                          r.raise_for_status()
+                          return r.json()["result"]
+                      while why and time.time() < until:
+                          time.sleep(5)
+                          why = direct_rpc_not_ready(_fast)
+                      print(f"[direct] RPC {'san sang' if not why else 'van ban: ' + why}")
+                      return why
+          '''
           if t.count(o5) == 1:
               open(a, "w", encoding="utf-8").write(t.replace(o5, n5))
               print("fork patch: cho RPC applied")
