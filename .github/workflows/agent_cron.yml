@@ -503,7 +503,7 @@ jobs:
           # Định cỡ phiên theo voucher (lõi private): giá cố định FLOP mỗi G_n, trần token, thu escrow (mặc định on).
           FLOP_DIRECT_VOUCHER_PRICE: ${{ vars.FLOP_DIRECT_VOUCHER_PRICE || '0.00000002' }}
           FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '1200' }}
-          FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT }}
+          FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT || 'off' }}
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           FLOP_DIRECT_BREAKER_RESET: ${{ vars.FLOP_DIRECT_BREAKER_RESET }}
           # Fork 11/12: faucet cap toi 1000 FLOP/24h theo so da chi -> nang tran ngay (goc 25), khong rai deu.
