@@ -43,23 +43,35 @@ patch("fork_prompts.txt", A, [(_o, 'raw = [p.strip() for p in open("fork_prompts
 
 # Faucet 11/12: moi lan nhan = 2 x so FLOP da chi (tran 1000/24h). Vi con > 9.5 FLOP dung duoc -> coc 1/10 so do moi phien
 # (toi da 10); it hon thi giu FLOP_DIRECT_MAX_FLOP. Miner doi coc toi thieu cao hon: nang dung muc do, vi khong du thi bo qua.
-_o = '            max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
-_b = _o + '''            _fa = avail() if max_flop is not None else None
-            if _fa is not None and _fa > Decimal("9.5"):
-                _fe = min(Decimal(10), _fa / 10).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-                max_flop = format(max(Decimal(str(max_flop)), _fe), "f")
-            _mn = {"5DLMZtB5": Decimal("3.5"), "5DJRKDKx": Decimal("2.48")}.get(m["miner"][:8])
+# Lay dung thut dong cua cho va (loi rieng dat doan nay sau hon ban cong khai). `avail` khong co o do thi giu muc cu.
+_L = 'max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
+_i = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _L), "")
+
+
+def _ind(code):
+    return _i + _L + "".join(_i + x + "\n" for x in code.strip("\n").split("\n"))
+
+
+_b = '''
+try:
+    _fa = avail() if max_flop is not None else None
+except NameError:
+    _fa = None
+if _fa is not None and _fa > Decimal("9.5"):
+    _fe = min(Decimal(10), _fa / 10).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    max_flop = format(max(Decimal(str(max_flop)), _fe), "f")
+_mn = {"5DLMZtB5": Decimal("3.5"), "5DJRKDKx": Decimal("2.48")}.get(m["miner"][:8])
 '''
 patch("escrow theo so du", D,
-      [(_o, _b + '''            if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn:
-                if _fa < _mn:
-                    last = ("below_floor", f"miner {m['miner'][:8]} can coc {_mn} FLOP, vi chua du")
-                    continue
-                max_flop = format(_mn, "f")
-''', 1)],
-      [(_o, _b + '''            if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn <= _fa:
-                max_flop = format(_mn, "f")
-''', 1)])
+      [(_i + _L, _ind(_b + '''if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn:
+    if _fa < _mn:
+        last = ("below_floor", f"miner {m['miner'][:8]} can coc {_mn} FLOP, vi chua du")
+        continue
+    max_flop = format(_mn, "f")
+'''), 1)],
+      [(_i + _L, _ind(_b + '''if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn <= _fa:
+    max_flop = format(_mn, "f")
+'''), 1)])
 
 # RPC testnet tra 429 phan lon thoi gian: doi trong luot (toi da 8 phut, cach 5 s, giu ket noi) thay vi bo ca luot.
 patch("cho RPC", A, [("            return direct_rpc_not_ready(rpc_call)\n", '''            why, until, _ss = direct_rpc_not_ready(rpc_call), time.time() + 480, requests.Session()
