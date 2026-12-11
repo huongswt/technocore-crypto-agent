@@ -107,28 +107,6 @@ jobs:
               print("fork patch: fork_prompts.txt applied")
           else:
               print("::warning title=Fork patch::khong tim thay doan doc bo cau hoi — bo qua")
-          # Faucet async (flop.network/llms.txt 10/12): /chain asyncClaims=true -> gửi "async": true. 202 = faucet đã giữ chỗ:
-          # GIỮ nonce, lượt sau gửi lại cùng nonce để lấy kết quả (không bao giờ trả hai lần).
-          c = "flop_agent_claim.py"
-          u = open(c, encoding="utf-8").read()
-          a1 = '{"address": address, "nonce": nonce, "signature": sig})'
-          b1 = '{"address": address, "nonce": nonce, "signature": sig, **({"async": True} if chain.get("asyncClaims") is True else {})})'
-          a2 = '        if reason == "grant_pending":\n'
-          b2 = ('        if st == 202:\n'
-                '            rec["queued"] = nonce\n'
-                '            return done("async-pending", retry=max(60, wait) if wait is not None else 60)\n'
-                '        if reason == "transfer_failed":\n'
-                '            rec["nonce"] = None\n'
-                '            return done("transfer-failed", retry=max(60, wait) if wait is not None else 900)\n') + a2
-          a3 = 'if st == 200 and body.get("success") is True:'
-          b3 = 'if st == 200 and (body.get("success") is True or body.get("status") in ("included", "finalized")):'
-          if '"async"' in u:
-              print("fork patch: faucet async da co san")
-          elif u.count(a1) == 1 and u.count(a2) == 1 and u.count(a3) == 1:
-              open(c, "w", encoding="utf-8").write(u.replace(a1, b1).replace(a2, b2).replace(a3, b3))
-              print("fork patch: faucet async applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan faucet async — bo qua")
           PY
 
       - name: Set up Python
@@ -474,7 +452,7 @@ jobs:
           # NHIỀU miner độc lập, xoay vòng (thay cho MINER/ENDPOINT): mỗi dòng (hoặc ';' / ',')
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
           # Fork 10/12 tối: đổi theo tỉ lệ PAID mới đo (bỏ snipe-02, bitctrl1 đang hỏng; outcrop m28 đòi 0.95).
-          FLOP_DIRECT_MINERS: "5GR1pQgDzNQdjuQ9u1xJg6twwaw9fRXAhXF4drhfXGP7wmih https://miner2.flockminer.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5CX9KkqMZT9YDr8Rx8d5PjeA142LdTNg81DtqgW1MXJffYge https://m14-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5H9PmC76RS32Qp8wuZqUv3W97ZVRxvZufHDrgkNAREwRGVNG https://flopminer2.bitctrl.io:12302 qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EFe29q9Gy58K3jD8W7fauuCkXtZnFuNc3Vo616qMAk1cuUX https://m11-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55"
+          FLOP_DIRECT_MINERS: "5CvaT3uxMf6c596X5RuneGZqJ1EGWVD6WWLTtxgaYBRthC35 https://s1.fuw7hfa3.flop.surf.computer qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5HN36mDHyawjSAqx33d5E8YbmVYpsiENNVzCaEUhHQ36xnos https://miner2.uzoopapa.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5FyKFVb7UjD3AnEeMaUYUEeb7wZrKyZuujTxCgHx2Se1UGPW https://s7.fuw7hfa3.flop.surf.computer qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5F4HU25xHdb1ar74JvVnHa3UMBVmF8MBuNcRDq1vg35o9YtR https://s3.v7k2m9x4.flop.surf.computer qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5HgwQRW1eib12vydoP3SUVdD8LFyGy1qs5gMpA5tphntjo4x https://m12-flop.quantnode.xyz qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5ELw1JRgbr8Mueeo637AEZfv6DgN52PKkFfT2dR6zsSkC4qN https://s5.fuw7hfa3.flop.surf.computer qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: ${{ vars.FLOP_DIRECT_MAX_PER_RUN }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
@@ -500,11 +478,12 @@ jobs:
           # Miner có offer cho nhiều model: chỉ định hash model (0x…64). Không đoán model theo tên.
           FLOP_DIRECT_MODEL_HASH: ${{ vars.FLOP_DIRECT_MODEL_HASH }}
           # Fork 10/12: trả lời dài hơn (cũ ~512) -> nhiều G_n hơn mỗi phiên.
-          FLOP_DIRECT_MAX_TOKENS: "2048"
+          FLOP_DIRECT_MAX_TOKENS: "1200"
           # Định cỡ phiên theo voucher (lõi private): giá cố định FLOP mỗi G_n, trần token, thu escrow (mặc định on).
           FLOP_DIRECT_VOUCHER_PRICE: ${{ vars.FLOP_DIRECT_VOUCHER_PRICE || '0.00000002' }}
-          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '2048' }}
+          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '1200' }}
           FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT }}
+          FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           FLOP_DIRECT_MAX_PER_DAY: ${{ vars.FLOP_DIRECT_MAX_PER_DAY }}
           # Trải đều trần ngày (mặc định bật): đến giờ h UTC chỉ cam kết tới trần × (h+1)/WINDOW_H (mặc định 20),
           # lệch ±JITTER_PCT (mặc định 20). Cộng dồn: lượt lỗi thì lượt sau đuổi kịp. PACE=off -> chi dồn như cũ.
