@@ -427,6 +427,7 @@ jobs:
           FLOP_DIRECT_MAX_PER_RUN: "10"
           # Fork 11/12: loi moi mo nhieu phien song song.
           FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '3' }}
+          FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
           FLOP_DIRECT_MAX_PENDING: ${{ vars.FLOP_DIRECT_MAX_PENDING }}
           FLOP_DIRECT_MODEL: ${{ vars.FLOP_DIRECT_MODEL }}
