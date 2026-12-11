@@ -41,73 +41,77 @@ patch("fork_prompts.txt", A, [(_o, 'raw = [p.strip() for p in open("fork_prompts
                                    '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]', 1),
                               ("raw[:200]", "raw[:1000]", 2)])
 
-# Faucet 11/12: moi lan nhan = 2 x so FLOP da chi (tran 1000/24h). Vi con > 9.5 FLOP dung duoc -> coc 1/10 so do moi phien
-# (toi da 10); it hon thi giu FLOP_DIRECT_MAX_FLOP. Miner doi coc toi thieu cao hon: nang dung muc do, vi khong du thi bo qua.
-# Lay dung thut dong cua cho va (loi rieng dat doan nay sau hon ban cong khai). `avail` khong co o do thi giu muc cu.
-_L = 'max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
-_i = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _L), "")
+# Hai RPC cua cung mang testnet (khoi goc 0x918abd58... giong nhau, kiem 11/12): cai nao san sang truoc thi dung.
+_RPCS = '("https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/")'
+
+# Doc chain (phi, so du, nonce): RPC dang dung bi 429 / loi mang thi hoi cai kia.
+patch("doc RPC du phong", A, [("def _rpc_post_retry_429(url, body, timeout, sleep=time.sleep, post=None):\n", f'''FORK_RPCS = {_RPCS}
 
 
-def _ind(code):
-    return _i + _L + "".join(_i + x + "\n" for x in code.strip("\n").split("\n"))
+def _rpc_post_retry_429(url, body, timeout, sleep=time.sleep, post=None):
+    if url not in FORK_RPCS:
+        return _rpc_post_one(url, body, timeout, sleep, post)
+    for u in FORK_RPCS[::-1]:
+        try:
+            r = (post or requests.post)(u, json=body, timeout=min(timeout, 10),
+                                        headers={{"User-Agent": UA, "Content-Type": "application/json"}})
+            if r.status_code == 200:
+                return r
+        except requests.RequestException:
+            pass
+    return _rpc_post_one(url, body, timeout, sleep, post)
 
 
-_b = '''
-try:
-    _fa = avail() if max_flop is not None else None
-except NameError:
-    _fa = None
-if _fa is not None and _fa > Decimal("9.5"):
-    _fe = min(Decimal(10), _fa / 10).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    max_flop = format(max(Decimal(str(max_flop)), _fe), "f")
-_mn = {"5DLMZtB5": Decimal("3.5"), "5DJRKDKx": Decimal("2.48")}.get(m["miner"][:8])
-'''
-patch("escrow theo so du", D,
-      [(_i + _L, _ind(_b + '''if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn:
-    if _fa < _mn:
-        last = ("below_floor", f"miner {m['miner'][:8]} can coc {_mn} FLOP, vi chua du")
-        continue
-    max_flop = format(_mn, "f")
-'''), 1)],
-      [(_i + _L, _ind(_b + '''if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn <= _fa:
-    max_flop = format(_mn, "f")
-'''), 1)])
-
-# RPC testnet tra 429 phan lon thoi gian: doi trong luot (toi da 8 phut, cach 5 s, giu ket noi) thay vi bo ca luot.
-patch("cho RPC", A, [("            return direct_rpc_not_ready(rpc_call)\n", '''            why, until, _ss = direct_rpc_not_ready(rpc_call), time.time() + 480, requests.Session()
-            def _fast(method, params):
-                for k in range(1 if method == "chain_getFinalizedHead" else 4):
-                    if k:
-                        time.sleep(1)
-                    r = _ss.post(rpc_url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
-                                 headers={"User-Agent": UA}, timeout=10)
-                    if r.status_code != 429:
-                        break
-                r.raise_for_status()
-                return r.json()["result"]
-            while why and time.time() < until:
-                time.sleep(5)
-                why = direct_rpc_not_ready(_fast)
-            print(f"[direct] RPC {'san sang' if not why else 'van ban: ' + why}")
-            return why
+def _rpc_post_one(url, body, timeout, sleep=time.sleep, post=None):
 ''', 1)])
 
-# CLI khong noi duoc wss cua chain: tu choi RO RANG truoc khi ky, chua co kenh -> goi lai (toi da 12 lan / 10 phut). Boc ham
-# chay CLI nen khong phu thuoc cho goi (loi rieng co the mo nhieu phien song song).
-patch("CLI thu lai RPC", D, [("def _run(cmd, env_extra, timeout):\n", '''def _run(cmd, env_extra, timeout):
+# Cho RPC du moi de ky (khoi finalized <= 16 s): xoay hai RPC toi da 8 phut, cai nao dat thi CLI dung cai do.
+patch("cho RPC", A, [("            return direct_rpc_not_ready(rpc_call)\n", '''            if rpc_url not in FORK_RPCS:
+                return direct_rpc_not_ready(rpc_call)
+            until, _ss, why, n = time.time() + 480, requests.Session(), "", 0
+            while True:
+                u = FORK_RPCS[::-1][n % len(FORK_RPCS)]
+
+                def _fast(method, params):
+                    r = _ss.post(u, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                                 headers={"User-Agent": UA}, timeout=10)
+                    r.raise_for_status()
+                    return r.json()["result"]
+                why, n = direct_rpc_not_ready(_fast), n + 1
+                if not why:
+                    os.environ["FORK_RPC_WSS"] = os.environ["FLOP_DIRECT_RECOVER_RPC"] = u.replace("https://", "wss://").rstrip("/")
+                    print(f"[direct] RPC san sang sau {n} lan kiem: {u}")
+                    return ""
+                if time.time() >= until:
+                    print(f"[direct] RPC van ban: {why}")
+                    return why
+                time.sleep(3)
+''', 1)])
+
+# CLI: them --rpc (tuy chon chinh thuc). Khong noi duoc wss = tu choi RO RANG truoc khi ky, chua co kenh -> doi RPC, goi lai
+# (toi da 12 lan / 10 phut). Boc ham chay CLI nen khong phu thuoc cho goi (loi rieng mo nhieu phien song song).
+patch("CLI hai RPC", D, [("def _run(cmd, env_extra, timeout):\n", '''FORK_WSS = ("wss://testnet.flop.network", "wss://flop-testnet-rpc.publicnode.com")
+
+
+def _run(cmd, env_extra, timeout):
     import time as _t
-    t0, res = _t.time(), _run_once(cmd, env_extra, timeout)
-    if "session" not in cmd or "run" not in cmd:
-        return res
-    for i in range(12):
+    k = cmd.index("testnet") if "testnet" in cmd else 0
+    if not k or cmd[k - 1] != "--network" or "--rpc" in cmd or "docker" not in os.path.basename(str(cmd[0])):
+        return _run_once(cmd, env_extra, timeout)
+    u = os.environ.get("FORK_RPC_WSS") or FORK_WSS[0]
+    t0, res = _t.time(), None
+    for i in range(13):
+        res = _run_once(cmd[:k + 1] + ["--rpc", u] + cmd[k + 1:], env_extra, timeout)
         e = last_json(res[2]) or {}
-        if (not res[0] or e.get("ok") is not False or e.get("channel") or _t.time() - t0 > 600
-                or "outcome unknown" in str(e.get("message") or "").lower()
-                or not any(x in str(e.get("message") or "").lower() for x in _RPC_DOWN_MARKERS)):
+        msg = str(e.get("message") or "").lower()
+        if res[0] and "unknown option" in (res[2] or "").lower() and "--rpc" in res[2]:
+            return _run_once(cmd, env_extra, timeout)
+        if (not res[0] or e.get("ok") is not False or e.get("channel") or i == 12 or _t.time() - t0 > 600
+                or "outcome unknown" in msg or not any(x in msg for x in _RPC_DOWN_MARKERS)):
             break
-        print(f"[direct] CLI chua noi duoc RPC — thu lai lan {i + 1}/12 sau 15 s", flush=True)
-        _t.sleep(15)
-        res = _run_once(cmd, env_extra, timeout)
+        u = FORK_WSS[1 - FORK_WSS.index(u)] if u in FORK_WSS else FORK_WSS[0]
+        print(f"[direct] CLI chua noi duoc RPC — doi sang {u}, lan {i + 1}/12", flush=True)
+        _t.sleep(5)
     return res
 
 

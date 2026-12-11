@@ -421,10 +421,10 @@ jobs:
           # NHIỀU miner độc lập, xoay vòng (thay cho MINER/ENDPOINT): mỗi dòng (hoặc ';' / ',')
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
           # Fork 10/12 tối: đổi theo tỉ lệ PAID mới đo (bỏ snipe-02, bitctrl1 đang hỏng; outcrop m28 đòi 0.95).
-          # Fork 11/12: bo nhom surf 32B (phien hong khoa bot toi 3600 block); chon miner tra nhanh, han 1200 block, coc <= 1.
-          FLOP_DIRECT_MINERS: "5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5EUcb5ejvWTyq5tbomzUTLaXDXgzGNZ8FEVYBCKDdNRFLLY3 https://m33.flopmesh.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5F1gUQmWhPB9cMiMUsFYuArNKC51yjVNNUvX8DbYyAQ6pW7G https://snipe-03.trenddddd.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5EHHsh8CFWZfeaEvxVtA2wtqZheR1Z3dgq8vkCWEZZTpBsMo https://tiger-ada6000.testingforflop.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
+          # Fork 11/12 toi: miner nhan coc <= 2 FLOP, ti le PAID cao nhat o phien nho (m27 86%, snipe-04 96%, m35 83%, m60 82%, m55, neuf-08 32B 72%).
+          FLOP_DIRECT_MINERS: "5DHiixKYqPWcLi8qpAF9fUGbAAvyR98QcegdZPWdWrwLp2QW https://m27.flopmesh.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5GerE9DJXhUTtbQ8o5rrq37J6QhPUA13LVDiqm5EZt7NmYWw https://snipe-04.trenddddd.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5GCF2LAo9vMACkhgSCyvQfvJCwJhS4bdf1gzJnwehSv68GbR https://m35.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DUMd7dzwk8327tPx6TpXc2xJuLvbkLzMbfE17qxKhQCxuEz https://m60.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
-          FLOP_DIRECT_MAX_PER_RUN: "10"
+          FLOP_DIRECT_MAX_PER_RUN: "3"
           # Fork 11/12: loi moi mo nhieu phien song song.
           FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '3' }}
           FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX }}
@@ -437,7 +437,7 @@ jobs:
           # Đặt số -> escrow cố định.
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
-          FLOP_DIRECT_MAX_FLOP: "1"
+          FLOP_DIRECT_MAX_FLOP: "2"
           FLOP_DIRECT_ESCROW_CAP: ${{ vars.FLOP_DIRECT_ESCROW_CAP }}
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
