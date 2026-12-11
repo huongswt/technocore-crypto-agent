@@ -151,6 +151,25 @@ jobs:
               print("fork patch: cho RPC applied")
           else:
               print("::warning title=Fork patch::khong tim thay doan kiem RPC — bo qua")
+          # 11/12: CLI khong noi duoc wss (truoc khi ky, chua co kenh) -> goi lai toi 12 lan cach 15 s, khong nghi 10 phut.
+          s = open(p, encoding="utf-8").read()
+          o6 = "            rc, so, se = runner(cmd, env_run, sess_timeout)\n"
+          n6 = o6 + '''            for _r in range(12):
+                          _e = last_json(se) or {}
+                          if (not rc or _e.get("ok") is not False or _e.get("channel")
+                                  or not any(x in str(_e.get("message") or "").lower() for x in _RPC_DOWN_MARKERS)
+                                  or (deadline is not None and clock() + sess_timeout + 45 > deadline)):
+                              break
+                          log(f"[direct] CLI chua noi duoc RPC — thu lai lan {_r + 1}/12 sau 15 s")
+                          sleep(15)
+                          rc, so, se = runner(cmd, env_run, sess_timeout)
+          '''
+          o7 = "g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why=\"rpc unreachable\")"
+          if s.count(o6) == 1 and s.count(o7) == 1:
+              open(p, "w", encoding="utf-8").write(s.replace(o6, n6).replace(o7, o7.replace("RPC_BACKOFF_SEC", "60")))
+              print("fork patch: CLI thu lai RPC applied")
+          else:
+              print("::warning title=Fork patch::khong tim thay doan goi CLI — bo qua")
           PY
 
       - name: Set up Python
