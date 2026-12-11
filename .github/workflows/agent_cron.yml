@@ -75,102 +75,8 @@ jobs:
 
       # Fork: qua FEE_WAIT_H ma chua chi, ban goc bo canh phi de "ep mo" o phi hien tai — vi it tien thi ep khong noi
       # (fee_stuck) nen khong bao gio mo. Nguoi dung chi muon mo khi phi <= FLOP_DIRECT_FEE_MAX: luon canh phi khi phi cao.
-      - name: Fork patch - always watch fee
-        run: |
-          python3 - <<'PY'
-          p = "flop_direct.py"
-          s = open(p, encoding="utf-8").read()
-          old = "if high and (now - since < wait_max or recent_ok) and watch_s > 0 and raw is not None and not late:"
-          new = "if high and watch_s > 0 and raw is not None and not late:"
-          if old in s:
-              open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
-              print("fork patch: always-watch-fee applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan canh phi — bo qua")
-          a = "agent_cron.py"
-          t = open(a, encoding="utf-8").read()
-          o2 = "min(1080.0, _env_float(\"FLOP_DIRECT_RUN_BUDGET_SEC\""
-          if o2 in t:
-              open(a, "w", encoding="utf-8").write(t.replace(o2, "min(4500.0, _env_float(\"FLOP_DIRECT_RUN_BUDGET_SEC\"", 1))
-              print("fork patch: direct run budget cap 4500 s applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay tran 1080 s — bo qua")
-          # Bo cau hoi: doc fork_prompts.txt (moi dong mot cau), khong co file thi dung bien FLOP_GATEWAY_PROMPTS nhu cu.
-          # Ban goc chi lay 200 cau dau -> nang len 1000.
-          t = open(a, encoding="utf-8").read()
-          o3 = 'raw = [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]'
-          n3 = ('raw = [p.strip() for p in open("fork_prompts.txt", encoding="utf-8") '
-                'if p.strip() and not p.startswith("#")] if os.path.exists("fork_prompts.txt") else []\n'
-                '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]')
-          if t.count(o3) == 1 and t.count("raw[:200]") == 2:
-              open(a, "w", encoding="utf-8").write(t.replace(o3, n3).replace("raw[:200]", "raw[:1000]"))
-              print("fork patch: fork_prompts.txt applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan doc bo cau hoi — bo qua")
-          # Faucet 11/12: moi lan nhan = 2 x so FLOP da chi (toi da 1000/24h). Vi con > 9.5 FLOP dung duoc thi coc 1/10 so do
-          # moi phien (toi da 10 FLOP) de chi kip; it hon thi van giu muc FLOP_DIRECT_MAX_FLOP.
-          s = open(p, encoding="utf-8").read()
-          o4 = '            max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
-          n4 = o4 + ('            _fa = avail() if max_flop is not None else None\n'
-                     '            if _fa is not None and _fa > Decimal("9.5"):\n'
-                     '                _fe = min(Decimal(10), _fa / 10).quantize(Decimal("0.01"), rounding=ROUND_DOWN)\n'
-                     '                max_flop = format(max(Decimal(str(max_flop)), _fe), "f")\n'
-                     '            _mn = {"5DLMZtB5": Decimal("3.5"), "5DJRKDKx": Decimal("2.48")}.get(m["miner"][:8])\n'
-                     '            if _fa is not None and _mn is not None and Decimal(str(max_flop)) < _mn:\n'
-                     '                if _fa < _mn:\n'
-                     '                    last = ("below_floor", f"miner {m[\'miner\'][:8]} can coc {_mn} FLOP, vi chua du")\n'
-                     '                    continue\n'
-                     '                max_flop = format(_mn, "f")\n')
-          if s.count(o4) == 1:
-              open(p, "w", encoding="utf-8").write(s.replace(o4, n4))
-              print("fork patch: escrow theo so du applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan dinh escrow — bo qua")
-          # 11/12: RPC testnet tra 429 phan lon thoi gian -> doi trong luot (toi da 8 phut, cach 5 s, giu ket noi) thay vi bo ca luot.
-          t = open(a, encoding="utf-8").read()
-          o5 = "            return direct_rpc_not_ready(rpc_call)\n"
-          n5 = '''            why, until, _ss = direct_rpc_not_ready(rpc_call), time.time() + 480, requests.Session()
-                      def _fast(method, params):
-                          for k in range(1 if method == "chain_getFinalizedHead" else 4):
-                              if k:
-                                  time.sleep(1)
-                              r = _ss.post(rpc_url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
-                                           headers={"User-Agent": UA}, timeout=10)
-                              if r.status_code != 429:
-                                  break
-                          r.raise_for_status()
-                          return r.json()["result"]
-                      while why and time.time() < until:
-                          time.sleep(5)
-                          why = direct_rpc_not_ready(_fast)
-                      print(f"[direct] RPC {'san sang' if not why else 'van ban: ' + why}")
-                      return why
-          '''
-          if t.count(o5) == 1:
-              open(a, "w", encoding="utf-8").write(t.replace(o5, n5))
-              print("fork patch: cho RPC applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan kiem RPC — bo qua")
-          # 11/12: CLI khong noi duoc wss (truoc khi ky, chua co kenh) -> goi lai toi 12 lan cach 15 s, khong nghi 10 phut.
-          s = open(p, encoding="utf-8").read()
-          o6 = "            rc, so, se = runner(cmd, env_run, sess_timeout)\n"
-          n6 = o6 + '''            for _r in range(12):
-                          _e = last_json(se) or {}
-                          if (not rc or _e.get("ok") is not False or _e.get("channel")
-                                  or not any(x in str(_e.get("message") or "").lower() for x in _RPC_DOWN_MARKERS)
-                                  or (deadline is not None and clock() + sess_timeout + 45 > deadline)):
-                              break
-                          log(f"[direct] CLI chua noi duoc RPC — thu lai lan {_r + 1}/12 sau 15 s")
-                          sleep(15)
-                          rc, so, se = runner(cmd, env_run, sess_timeout)
-          '''
-          o7 = "g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why=\"rpc unreachable\")"
-          if s.count(o6) == 1 and s.count(o7) == 1:
-              open(p, "w", encoding="utf-8").write(s.replace(o6, n6).replace(o7, o7.replace("RPC_BACKOFF_SEC", "60")))
-              print("fork patch: CLI thu lai RPC applied")
-          else:
-              print("::warning title=Fork patch::khong tim thay doan goi CLI — bo qua")
-          PY
+      - name: Fork patch
+        run: python3 fork_patch.py
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (pinned)
@@ -519,6 +425,8 @@ jobs:
           FLOP_DIRECT_MINERS: "5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5EUcb5ejvWTyq5tbomzUTLaXDXgzGNZ8FEVYBCKDdNRFLLY3 https://m33.flopmesh.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5F1gUQmWhPB9cMiMUsFYuArNKC51yjVNNUvX8DbYyAQ6pW7G https://snipe-03.trenddddd.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5EHHsh8CFWZfeaEvxVtA2wtqZheR1Z3dgq8vkCWEZZTpBsMo https://tiger-ada6000.testingforflop.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: "10"
+          # Fork 11/12: loi moi mo nhieu phien song song.
+          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '3' }}
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
           FLOP_DIRECT_MAX_PENDING: ${{ vars.FLOP_DIRECT_MAX_PENDING }}
           FLOP_DIRECT_MODEL: ${{ vars.FLOP_DIRECT_MODEL }}
