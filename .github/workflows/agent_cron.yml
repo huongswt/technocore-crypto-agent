@@ -126,6 +126,19 @@ jobs:
               print("fork patch: escrow theo so du applied")
           else:
               print("::warning title=Fork patch::khong tim thay doan dinh escrow — bo qua")
+          # 11/12: RPC testnet tra 429 phan lon thoi gian -> doi trong luot (toi da 4 phut, cach 10 s) thay vi bo ca luot.
+          t = open(a, encoding="utf-8").read()
+          o5 = "            return direct_rpc_not_ready(rpc_call)\n"
+          n5 = ("            why, until = direct_rpc_not_ready(rpc_call), time.time() + 240\n"
+                "            while why and time.time() < until:\n"
+                "                time.sleep(10)\n"
+                "                why = direct_rpc_not_ready(rpc_call)\n"
+                "            return why\n")
+          if t.count(o5) == 1:
+              open(a, "w", encoding="utf-8").write(t.replace(o5, n5))
+              print("fork patch: cho RPC applied")
+          else:
+              print("::warning title=Fork patch::khong tim thay doan kiem RPC — bo qua")
           PY
 
       - name: Set up Python
@@ -474,7 +487,7 @@ jobs:
           # Fork 11/12: bo nhom surf 32B (phien hong khoa bot toi 3600 block); chon miner tra nhanh, han 1200 block, coc <= 1.
           FLOP_DIRECT_MINERS: "5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e; 5EUcb5ejvWTyq5tbomzUTLaXDXgzGNZ8FEVYBCKDdNRFLLY3 https://m33.flopmesh.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5F1gUQmWhPB9cMiMUsFYuArNKC51yjVNNUvX8DbYyAQ6pW7G https://snipe-03.trenddddd.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5EHHsh8CFWZfeaEvxVtA2wtqZheR1Z3dgq8vkCWEZZTpBsMo https://tiger-ada6000.testingforflop.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
-          FLOP_DIRECT_MAX_PER_RUN: ${{ vars.FLOP_DIRECT_MAX_PER_RUN || '10' }}
+          FLOP_DIRECT_MAX_PER_RUN: "10"
           # Kênh CLI báo đã settle mà explorer chưa ghi nhận: quá ngần này thì ngừng mở thêm (mặc định 20).
           FLOP_DIRECT_MAX_PENDING: ${{ vars.FLOP_DIRECT_MAX_PENDING }}
           FLOP_DIRECT_MODEL: ${{ vars.FLOP_DIRECT_MODEL }}

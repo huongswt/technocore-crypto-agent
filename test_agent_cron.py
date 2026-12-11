@@ -4764,7 +4764,7 @@ def test_every_documented_flop_variable_is_mapped_by_the_workflow():
     literal = set(_re.findall(r'^\s+([A-Z][A-Z0-9_]+):\s*"[^"]+"\s*$', wf, _re.M))
     fork_pinned = literal & {"FLOP_DIRECT_MINERS", "FLOP_DIRECT_MAX_FLOP", "FLOP_DIRECT_MAX_TOKENS",
                              "FLOP_DIRECT_FEE_RESERVE", "FLOP_DIRECT_IMAGE",
-                             "FLOP_DIRECT_MAX_PER_DAY", "FLOP_DIRECT_PACE"}
+                             "FLOP_DIRECT_MAX_PER_DAY", "FLOP_DIRECT_PACE", "FLOP_DIRECT_MAX_PER_RUN"}
     assert sorted(real - mapped - not_for_actions - fork_pinned) == []
 
 
