@@ -90,33 +90,47 @@ patch("cho RPC", A, [("            return direct_rpc_not_ready(rpc_call)\n", '''
 
 # CLI: them --rpc (tuy chon chinh thuc). Khong noi duoc wss = tu choi RO RANG truoc khi ky, chua co kenh -> doi RPC, goi lai
 # (toi da 12 lan / 10 phut). Boc ham chay CLI nen khong phu thuoc cho goi (loi rieng mo nhieu phien song song).
-patch("CLI hai RPC", D, [("def _run(cmd, env_extra, timeout):\n", '''FORK_WSS = ("wss://testnet.flop.network", "wss://flop-testnet-rpc.publicnode.com")
+# Them vao CUOI file, boc ham `_run` dang co: khong phu thuoc khai bao cua no (11/12 toi loi rieng doi dong khai bao).
+_W = '''
+
+# --- fork: hai RPC cho CLI ---
+FORK_WSS = ("wss://testnet.flop.network", "wss://flop-testnet-rpc.publicnode.com")
 
 
-def _run(cmd, env_extra, timeout):
+def _fork_two_rpc(once):
     import time as _t
-    k = cmd.index("testnet") if "testnet" in cmd else 0
-    if not k or cmd[k - 1] != "--network" or "--rpc" in cmd or "docker" not in os.path.basename(str(cmd[0])):
-        return _run_once(cmd, env_extra, timeout)
-    u = os.environ.get("FORK_RPC_WSS") or FORK_WSS[0]
-    t0, res = _t.time(), None
-    for i in range(13):
-        res = _run_once(cmd[:k + 1] + ["--rpc", u] + cmd[k + 1:], env_extra, timeout)
-        e = last_json(res[2]) or {}
-        msg = str(e.get("message") or "").lower()
-        if res[0] and "unknown option" in (res[2] or "").lower() and "--rpc" in res[2]:
-            return _run_once(cmd, env_extra, timeout)
-        if (not res[0] or e.get("ok") is not False or e.get("channel") or i == 12 or _t.time() - t0 > 600
-                or "outcome unknown" in msg or not any(x in msg for x in _RPC_DOWN_MARKERS)):
-            break
-        u = FORK_WSS[1 - FORK_WSS.index(u)] if u in FORK_WSS else FORK_WSS[0]
-        print(f"[direct] CLI chua noi duoc RPC — doi sang {u}, lan {i + 1}/12", flush=True)
-        _t.sleep(5)
-    return res
+
+    def run(cmd, *a, **kw):
+        k = cmd.index("testnet") if isinstance(cmd, (list, tuple)) and "testnet" in cmd else 0
+        if not k or cmd[k - 1] != "--network" or "--rpc" in cmd or "docker" not in os.path.basename(str(cmd[0])):
+            return once(cmd, *a, **kw)
+        cmd, u = list(cmd), os.environ.get("FORK_RPC_WSS") or FORK_WSS[0]
+        t0, res = _t.time(), None
+        for i in range(13):
+            res = once(cmd[:k + 1] + ["--rpc", u] + cmd[k + 1:], *a, **kw)
+            err = str(res[2] or "")
+            e = last_json(err) or {}
+            msg = str(e.get("message") or "").lower()
+            if res[0] and "unknown option" in err.lower() and "--rpc" in err:
+                return once(cmd, *a, **kw)
+            if (not res[0] or e.get("ok") is not False or e.get("channel") or i == 12 or _t.time() - t0 > 600
+                    or "outcome unknown" in msg or not any(x in msg for x in _RPC_DOWN_MARKERS)):
+                break
+            u = FORK_WSS[1 - FORK_WSS.index(u)] if u in FORK_WSS else FORK_WSS[0]
+            print(f"[direct] CLI chua noi duoc RPC — doi sang {u}, lan {i + 1}/12", flush=True)
+            _t.sleep(5)
+        return res
+    return run
 
 
-def _run_once(cmd, env_extra, timeout):
-''', 1)])
+_run = _fork_two_rpc(_run)
+'''
+_d = open(D, encoding="utf-8").read()
+if all(x in _d for x in ("def _run(", "def last_json(", "_RPC_DOWN_MARKERS")) and "FORK_WSS" not in _d:
+    open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _W)
+    print("fork patch: CLI hai RPC applied")
+else:
+    print("::warning title=Fork patch::CLI hai RPC: khong tim thay ham chay CLI — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
 sys.exit(0)
