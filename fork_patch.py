@@ -41,6 +41,21 @@ patch("fork_prompts.txt", A, [(_o, 'raw = [p.strip() for p in open("fork_prompts
                                    '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]', 1),
                               ("raw[:200]", "raw[:1000]", 2)])
 
+# 12/12: voucher = tien coc cua phien PAID, faucet tra 2 x so da chi -> vi hieu qua nhat coc gan het so du roi xin lai
+# (10 -> 20 -> 39 -> 78 -> 155 -> 309). O day chia doi so du cho 2 phien song song: mot phien hong khong giu het tien.
+# Con < 8 FLOP thi dat het. Van chiu HARD_MAX_FLOP (200) va FLOP_DIRECT_FEE_RESERVE cua ban goc.
+_L = 'max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
+_i = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _L), "")
+_c = '''try:
+    _fa = avail() if max_flop is not None else None
+except NameError:
+    _fa = None
+if _fa is not None and _fa >= 1:
+    _fe = (_fa / 2 if _fa >= 8 else _fa).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    max_flop = format(min(Decimal(str(max_flop)), _fe), "f")
+'''
+patch("coc nua so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
+
 # Hai RPC cua cung mang testnet (khoi goc 0x918abd58... giong nhau, kiem 11/12): cai nao san sang truoc thi dung.
 _RPCS = '("https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/")'
 
