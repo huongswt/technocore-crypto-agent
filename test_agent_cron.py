@@ -4763,7 +4763,8 @@ def test_every_documented_flop_variable_is_mapped_by_the_workflow():
     # đang có giá trị cứng — xoá dòng đó khỏi workflow thì test vẫn báo thiếu.
     literal = set(_re.findall(r'^\s+([A-Z][A-Z0-9_]+):\s*"[^"]+"\s*$', wf, _re.M))
     fork_pinned = literal & {"FLOP_DIRECT_MINERS", "FLOP_DIRECT_MAX_FLOP", "FLOP_DIRECT_MAX_TOKENS",
-                             "FLOP_DIRECT_FEE_RESERVE", "FLOP_DIRECT_IMAGE"}
+                             "FLOP_DIRECT_FEE_RESERVE", "FLOP_DIRECT_IMAGE",
+                             "FLOP_DIRECT_MAX_PER_DAY", "FLOP_DIRECT_PACE"}
     assert sorted(real - mapped - not_for_actions - fork_pinned) == []
 
 
