@@ -475,8 +475,8 @@ jobs:
           FLOP_DIRECT_PACE: "off"
           # FLOP chừa lại cho phí giao dịch khi thu escrow theo số dư ví (mặc định 0.5).
           # Fork 09/12 (chủ ví chốt): luôn giữ lại 1 FLOP trong ví -> 10 FLOP faucet = khoảng 18 phiên 0.5 FLOP.
-          # Fork 12/12: phi mo/settle tru vao chinh phan chua nay (12/12 con 0.91 sau 11 tx) -> chua 1.2 de sau phi van >= 1 FLOP.
-          FLOP_DIRECT_FEE_RESERVE: "1.2"
+          # Fork 12/12 toi (chu vi chot): luc nao cung chua 5 FLOP trong vi; phi mo/settle tru vao phan nay -> dat 5.2.
+          FLOP_DIRECT_FEE_RESERVE: "5.2"
           # Phí mạng theo độ tắc: phí mở kênh ước tính > FEE_MAX (mặc định 0.3 FLOP; 0 = không chờ) thì chờ lượt sau,
           # tối đa FEE_WAIT_H giờ (mặc định 16) kể từ lúc ví có tiền; FEE_PER_MULT = FLOP phí mỗi đơn vị hệ số (0.011).
           FLOP_DIRECT_FEE_MAX: ${{ vars.FLOP_DIRECT_FEE_MAX }}
