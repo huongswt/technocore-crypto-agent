@@ -44,8 +44,7 @@ patch("fork_prompts.txt", A, [(_o, 'raw = [p.strip() for p in open("fork_prompts
                               ("raw[:200]", "raw[:1000]", 2)])
 
 # 12/12: voucher = tien coc cua phien PAID, faucet tra 2 x so da chi -> vi hieu qua nhat coc gan het so du roi xin lai
-# (10 -> 20 -> 39 -> 78 -> 155 -> 309). O day chia doi so du cho 2 phien song song: mot phien hong khong giu het tien.
-# Con < 8 FLOP thi dat het. Van chiu HARD_MAX_FLOP (200) va FLOP_DIRECT_FEE_RESERVE cua ban goc.
+# (10 -> 20 -> 39 -> 78 -> 155 -> 309). 13/12 chu vi chot lam theo: dat HET so du kha dung vao MOT phien (tran 200). Van chiu HARD_MAX_FLOP (200) va FLOP_DIRECT_FEE_RESERVE cua ban goc.
 _L = 'max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
 _i = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _L), "")
 _c = '''try:
@@ -53,17 +52,17 @@ _c = '''try:
 except NameError:
     _fa = None
 if _fa is not None and _fa >= 1:
-    _fe = (_fa / 2 if _fa >= 8 else _fa).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    _fe = _fa.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     max_flop = format(min(Decimal(str(max_flop)), _fe), "f")
 '''
-patch("coc nua so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
+patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
 
 # 13/12: tran phi co dinh 0.3 FLOP lam bot dung tu 15:00 12/12 (he so phi 63-95x -> phi mo ~0.7 FLOP). Voucher = tien coc,
-# nen phi chi can nho so voi coc: cho mo khi phi <= 10% tien coc cua MOT phien (nua so du khi >= 8 FLOP, nhu "coc nua so du").
+# nen phi chi can nho so voi coc: cho mo khi phi <= 10% tien coc cua MOT phien (= het so du kha dung).
 _H = "high = fmax > 0 and fee_est > fmax\n"
 _j = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _H), "")
 patch("tran phi theo coc", D, [(_j + _H, _j + "if fmax > 0 and raw is not None and raw > 0:\n" + _j +
-       "    fmax = max(fmax, ((raw / 2 if raw >= 8 else raw) * Decimal(\"0.10\")).quantize(Decimal(\"0.001\")))\n" + _j + _H, 1)])
+       "    fmax = max(fmax, (raw * Decimal(\"0.10\")).quantize(Decimal(\"0.001\")))\n" + _j + _H, 1)])
 
 # Hai RPC cua cung mang testnet (khoi goc 0x918abd58... giong nhau, kiem 11/12): cai nao san sang truoc thi dung.
 _RPCS = '("https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/")'
