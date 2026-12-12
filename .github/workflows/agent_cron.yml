@@ -137,6 +137,10 @@ jobs:
             FAIL*|*thiếu*) echo "::warning title=Kenh canh bao::telegram=${tg} — sua secret, neu khong su co that se khong ai bao" ;;
           esac
 
+      - name: Fork - pick miners
+        id: pick
+        continue-on-error: true
+        run: python fork_pick_miners.py
       - name: Run signed agent
         env:
           AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
@@ -422,7 +426,7 @@ jobs:
           # `<SS58> <https endpoint> [model slug] [0x model hash]`.
           # Fork 10/12 tối: đổi theo tỉ lệ PAID mới đo (bỏ snipe-02, bitctrl1 đang hỏng; outcrop m28 đòi 0.95).
           # Fork 12/12: voucher = dung tien coc phien PAID (do tren chain) -> coc lon, chon miner theo ti le PAID o coc >= 5 FLOP, khong theo G_n.
-          FLOP_DIRECT_MINERS: "5CAUnvLJiGYXFCMeX2KiZJ3ErcR6RaMxZtS9WsrsJY8kXU7e https://01.nordgpu.trade qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21; 5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EJEGRtTqDTyxL8uvJXQuMfEbzEAerwNGMYepxNs9FJAkueC https://m58.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5Ggegz3Y9MAudwb41Mms47ERYac2dDuX1fdY1bn1h5oE62FS https://m59.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR https://m06.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e"
+          FLOP_DIRECT_MINERS: ${{ steps.pick.outputs.miners || '5CAUnvLJiGYXFCMeX2KiZJ3ErcR6RaMxZtS9WsrsJY8kXU7e https://01.nordgpu.trade qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21; 5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EJEGRtTqDTyxL8uvJXQuMfEbzEAerwNGMYepxNs9FJAkueC https://m58.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5Ggegz3Y9MAudwb41Mms47ERYac2dDuX1fdY1bn1h5oE62FS https://m59.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR https://m06.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DP5wLj8K98AshnV1ZGxdB6UhyNSWyh9evpxcWrqKHfEbTLN https://neuf-08.trenddddd.com qwen/qwen3-32b-fp8 0x68ea6d37ba07a5725bd9ec63053ea7b3cca2a224282b816b66fd43e73696bd8e' }}
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           FLOP_DIRECT_MAX_PER_RUN: "2"
           # Fork 11/12: loi moi mo nhieu phien song song.
