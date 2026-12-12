@@ -53,7 +53,8 @@ def main():
     got.sort(key=lambda x: -x[0])
     for s, n, e in got: print(f"[fork pick] {s:.2f} n{n} {e.split()[1]}")
     if len(got) < 3:
-        print("[fork pick] qua it miner dat, giu danh sach co dinh"); return
+        print(f"::warning::fork pick: chi {len(got)} miner dat, giu danh sach co dinh"); return
+    print("::notice::fork pick: " + ", ".join(f"{e.split()[1][8:]} {s:.0%}" for s, _, e in got[:TOP]))
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as f: f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
@@ -61,5 +62,5 @@ def main():
 
 if __name__ == "__main__":
     try: main()
-    except Exception as e: print(f"[fork pick] loi {e!r}, giu danh sach co dinh")
+    except Exception as e: print(f"::warning::fork pick loi {e!r}, giu danh sach co dinh")
     sys.exit(0)
