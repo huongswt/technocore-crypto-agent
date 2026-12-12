@@ -31,8 +31,10 @@ def patch(name, path, *variants):
 # Luon canh phi khi phi cao (ban goc "ep mo" sau FEE_WAIT_H, vi it tien thi ep khong noi).
 patch("canh phi", D, [("if high and (now - since < wait_max or recent_ok) and watch_s > 0 and raw is not None and not late:",
                        "if high and watch_s > 0 and raw is not None and not late:", 1)])
-patch("han luot 4500 s", A, [('min(1080.0, _env_float("FLOP_DIRECT_RUN_BUDGET_SEC"',
-                              'min(4500.0, _env_float("FLOP_DIRECT_RUN_BUDGET_SEC"', 1)])
+# 12/12: ban goc doi tran thanh hang DIRECT_BUDGET_MAX_SEC = 2400.0 (#387); fork giu 4500 s (timeout job 80 phut).
+patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 2400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
+      [('min(1080.0, _env_float("FLOP_DIRECT_RUN_BUDGET_SEC"',
+        'min(4500.0, _env_float("FLOP_DIRECT_RUN_BUDGET_SEC"', 1)])
 
 # Bo cau hoi: fork_prompts.txt (moi dong mot cau); khong co file thi bien FLOP_GATEWAY_PROMPTS. Ban goc chi lay 200 cau.
 _o = 'raw = [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]'
