@@ -11,6 +11,8 @@ import requests
 EXP = "https://testnet.flopscan.io/api"
 MB = "https://mailbox.testnet.flop.network/api/session-offers"
 TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "7")), 75
+WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
+BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 T0 = time.time()
 
 
@@ -45,12 +47,26 @@ def score(line):
     return s, len(old), f"{a} https://{host} {slug} {mh}"
 
 
+def bad_for_us():
+    """Miner co phien cua vi nay bi REFUNDED (het han) trong BAN_H gio qua -> tam bo (moi lan hong khoa coc ~35 phut)."""
+    rows = (get(f"{EXP}/compute-channels", agent=WALLET, limit=40) or {}).get("data") or []
+    now = time.time() * 1000
+    return {c["miner"] for c in rows if c.get("paymentStatus") == "REFUNDED" and (now - c["openedAt"]) / 36e5 <= BAN_H}
+
+
 def main():
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
     with ThreadPoolExecutor(8) as ex:
         got = [x for x in ex.map(score, pool) if x]
     got.sort(key=lambda x: -x[0])
+    bad = bad_for_us()
+    keep = [x for x in got if x[2].split()[0] not in bad]
+    if len(keep) < len(got) and len(keep) >= 3:
+        print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
+        got = keep
+    good = [x for x in got if x[0] >= 0.5]      # bo miner dang tra duoi 50% neu con du 3 miner tot
+    if len(good) >= 3: got = good
     for s, n, e in got: print(f"[fork pick] {s:.2f} n{n} {e.split()[1]}")
     if len(got) < 3:
         print(f"::warning::fork pick: chi {len(got)} miner dat, giu danh sach co dinh"); return
