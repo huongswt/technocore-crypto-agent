@@ -1,0 +1,56 @@
+"""Fork 13/12 (chu vi chot): CHI mo phien qua SDK khi he so phi tren chain > 50x (luc CLI tu choi); con lai dung CLI.
+
+Doc TransactionPayment.NextFeeMultiplier qua RPC (chi doc storage, khong ton phi). Ghi FLOP_DIRECT_MAX_FEE_MULT vao GITHUB_ENV (buoc chay bot khong dat bien nay nen nhan gia tri o day):
+  - he so <= CLI_LIMIT (50)  -> trong: FLOP_DIRECT_MAX_FEE_MULT de trong, bot mo phien bang CLI nhu truoc.
+  - he so >  CLI_LIMIT       -> <SDK_CAP> (bien repo FLOP_DIRECT_MAX_FEE_MULT, trong thi 100): mo qua SDK.
+  - doc loi / script loi     -> <SDK_CAP> (giu nhu cu, khong mat luot).
+"""
+import os, sys
+from decimal import Decimal
+import requests
+
+KEY = "0x3f1467a096bcd71a5b6a0c8155e208103f2edf3bdf381debe331ab7446addfdc"
+RPCS = [u for u in [os.environ.get("FLOP_DIRECT_RPC_URL", "").strip()] if u.startswith("http")] + [
+    "https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/"]
+CLI_LIMIT = Decimal(os.environ.get("FORK_CLI_FEE_LIMIT", "50"))
+SDK_CAP = (os.environ.get("FORK_SDK_FEE_MULT") or "").strip() or "100"
+
+
+def read_mult():
+    for u in RPCS:
+        try:
+            r = requests.post(u, json={"jsonrpc": "2.0", "id": 1, "method": "state_getStorage", "params": [KEY]}, timeout=15)
+            raw = r.json()["result"]
+            m = Decimal(int.from_bytes(bytes.fromhex(raw[2:])[:16], "little")) / Decimal(10) ** 18
+            if m.is_finite() and m > 0: return m
+        except Exception:
+            continue
+    return None
+
+
+def write(val):
+    for k in ("GITHUB_ENV", "GITHUB_OUTPUT"):
+        out = os.environ.get(k)
+        if out:
+            with open(out, "a", encoding="utf-8") as f:
+                f.write(f"FLOP_DIRECT_MAX_FEE_MULT={val}\n" if k == "GITHUB_ENV" else f"mult={val}\n")
+
+
+def main():
+    m = read_mult()
+    if m is None:
+        val, why = SDK_CAP, f"khong doc duoc he so phi -> giu tran SDK {SDK_CAP}x"
+    elif m > CLI_LIMIT:
+        val, why = SDK_CAP, f"he so phi {m:.1f}x > {CLI_LIMIT}x -> mo qua SDK (tran {SDK_CAP}x)"
+    else:
+        val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
+    print(f"::notice::fork fee mode: {why}")
+    write(val)
+
+
+if __name__ == "__main__":
+    try: main()
+    except Exception as e:
+        print(f"::warning::fork fee mode loi {e!r} -> giu tran SDK {SDK_CAP}x")
+        write(SDK_CAP)
+    sys.exit(0)
