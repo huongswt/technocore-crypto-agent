@@ -10,7 +10,7 @@ import requests
 
 EXP = "https://testnet.flopscan.io/api"
 MB = "https://mailbox.testnet.flop.network/api/session-offers"
-TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "7")), 75
+TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "7")), 110
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 T0 = time.time()
@@ -67,7 +67,7 @@ def bad_for_us():
 def main():
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(24) as ex:
         got = [x for x in ex.map(score, pool) if x]
     got.sort(key=lambda x: -x[0])
     bad = bad_for_us()
@@ -75,8 +75,10 @@ def main():
     if len(keep) < len(got) and len(keep) >= 3:
         print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
         got = keep
-    good = [x for x in got if x[0] >= 0.6]      # bo miner dang tra duoi 60% neu con du 3 miner tot
-    if len(good) >= 3: got = good
+    # Chi giu miner tra >= 60%; it hon 3 thi ha xuong 50%; khong bao gio dua miner duoi 50% vao (14/12: luot 17:10Z
+    # tung chon m61 30%, neuf-09 24% vi chi loc khi con du 3 miner tot).
+    good = [x for x in got if x[0] >= 0.6]
+    got = good if len(good) >= 3 else [x for x in got if x[0] >= 0.5]
     for s, n, e in got: print(f"[fork pick] {s:.2f} n{n} {e.split()[1]}")
     if len(got) < 3:
         print(f"::warning::fork pick: chi {len(got)} miner dat, giu danh sach co dinh"); return
