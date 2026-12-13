@@ -38,11 +38,21 @@ def score(line):
     if not offers: return None
     rows = (get(f"{EXP}/compute-channels", miner=a, limit=100) or {}).get("data") or []
     if not rows: return None
+    # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).
+    cap0 = sum(int(c.get("capGflopsPerSec") or 0) == 0 for c in rows) / len(rows)
+    if cap0 > 0.30: return None
     mh = rows[0].get("modelHash", "")
     now = time.time() * 1000
+    # Miner dong: 100 kenh moi nhat co khi chi trong ~20 phut -> lat them trang (offset) toi khi du mau da dung tuoi.
+    for off in (100, 200, 300):
+        if sum((now - c["openedAt"]) / 6e4 >= 25 for c in rows) >= 15 or time.time() - T0 > BUDGET - 15: break
+        more = (get(f"{EXP}/compute-channels", miner=a, limit=100, offset=off) or {}).get("data") or []
+        if not more: break
+        rows += more
     old = [c for c in rows if 25 <= (now - c["openedAt"]) / 6e4 <= 240 and int(c["escrow"]) >= 3e18]
+    if len(old) < 5: return None                     # khong du mau -> khong doan (truoc day: mac dinh 70%)
     paid = sum(c["paymentStatus"] == "PAID" for c in old)
-    s = (paid + 0.7 * 6) / (len(old) + 6)          # lam tron ve 70% voi 6 mau gia
+    s = (paid + 0.5 * 4) / (len(old) + 4)            # lam tron ve 50% voi 4 mau gia (LOCKED qua 25 phut = chua tra)
     if not re.fullmatch(r"0x[0-9a-f]{64}", mh): return None
     return s, len(old), f"{a} https://{host} {slug} {mh}"
 
@@ -65,7 +75,7 @@ def main():
     if len(keep) < len(got) and len(keep) >= 3:
         print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
         got = keep
-    good = [x for x in got if x[0] >= 0.5]      # bo miner dang tra duoi 50% neu con du 3 miner tot
+    good = [x for x in got if x[0] >= 0.6]      # bo miner dang tra duoi 60% neu con du 3 miner tot
     if len(good) >= 3: got = good
     for s, n, e in got: print(f"[fork pick] {s:.2f} n{n} {e.split()[1]}")
     if len(got) < 3:
