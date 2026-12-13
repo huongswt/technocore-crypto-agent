@@ -1,4 +1,5 @@
-"""Fork 13/12 (chu vi chot): CHI mo phien qua SDK khi he so phi tren chain > 50x (luc CLI tu choi); con lai dung CLI.
+"""Fork 13/12 toi (chu vi chot lai): MOI phien mo qua SDK, vi ban va cua loi private (cho miner tra loi 180 s thay 60 s)
+chi co tac dung tren duong SDK. FORK_CLI_FEE_LIMIT (mac dinh 0 = luon SDK) dat lai 50 thi quay ve: <= 50x dung CLI.
 
 Doc TransactionPayment.NextFeeMultiplier qua RPC (chi doc storage, khong ton phi). Ghi FLOP_DIRECT_MAX_FEE_MULT vao GITHUB_ENV (buoc chay bot khong dat bien nay nen nhan gia tri o day):
   - he so <= CLI_LIMIT (50)  -> trong: FLOP_DIRECT_MAX_FEE_MULT de trong, bot mo phien bang CLI nhu truoc.
@@ -12,7 +13,7 @@ import requests
 KEY = "0x3f1467a096bcd71a5b6a0c8155e208103f2edf3bdf381debe331ab7446addfdc"
 RPCS = [u for u in [os.environ.get("FLOP_DIRECT_RPC_URL", "").strip()] if u.startswith("http")] + [
     "https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/"]
-CLI_LIMIT = Decimal(os.environ.get("FORK_CLI_FEE_LIMIT", "50"))
+CLI_LIMIT = Decimal(os.environ.get("FORK_CLI_FEE_LIMIT") or "0")
 SDK_CAP = (os.environ.get("FORK_SDK_FEE_MULT") or "").strip() or "100"
 
 
@@ -41,7 +42,7 @@ def main():
     if m is None:
         val, why = SDK_CAP, f"khong doc duoc he so phi -> giu tran SDK {SDK_CAP}x"
     elif m > CLI_LIMIT:
-        val, why = SDK_CAP, f"he so phi {m:.1f}x > {CLI_LIMIT}x -> mo qua SDK (tran {SDK_CAP}x)"
+        val, why = SDK_CAP, f"he so phi {m:.1f}x -> mo qua SDK (tran {SDK_CAP}x, cho miner 180 s)"
     else:
         val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
     print(f"::notice::fork fee mode: {why}")
