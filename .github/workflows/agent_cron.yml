@@ -147,6 +147,10 @@ jobs:
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
           FORK_SDK_FEE_MULT: ${{ vars.FLOP_DIRECT_MAX_FEE_MULT }}
         run: python fork_fee_mode.py
+      - name: Fork - faucet cap gate
+        continue-on-error: true
+        # Fork 14/12: chi xin khi han muc 1000/24h con du cho khoan 2 x da chi (khong de bi cap 10 FLOP va mat moc da chi).
+        run: python fork_faucet_gate.py
       - name: Run signed agent
         env:
           AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
@@ -539,7 +543,7 @@ jobs:
           # Mặc định 20 (code), kẹp 0..50. MODEL_HASH nhận NHIỀU hash (CSV/'|') để xoay vòng.
           FLOP_SESSION_JITTER_PCT: ${{ vars.FLOP_SESSION_JITTER_PCT }}
           # Faucet (xin test token để CÓ số dư mà chi). FLOP_FAUCET_ENABLED=on + URL khi mở.
-          FLOP_FAUCET_ENABLED: ${{ vars.FLOP_FAUCET_ENABLED }}
+          FLOP_FAUCET_ENABLED: ${{ env.FORK_FAUCET_HOLD == '1' && 'off' || vars.FLOP_FAUCET_ENABLED }}
           FLOP_FAUCET_URL: ${{ vars.FLOP_FAUCET_URL }}
           # Định dạng thật faucet.flop.network: địa chỉ SS58 nhận + mức (quick|linked) + provider.
           FLOP_FAUCET_ADDRESS: ${{ vars.FLOP_FAUCET_ADDRESS }}

@@ -1,0 +1,101 @@
+"""Fork 14/12: chi xin faucet khi han muc 1000 FLOP / 24 gio con du cho khoan 2 x da chi.
+
+Ly do: faucet cap = min(2 x da chi tu lan nhan truoc, cho con trong 24 gio truot), toi thieu 10.
+Xin luc gan cham tran thi chi nhan 10 FLOP ma moc "da chi" bi xoa -> mat phan gap doi
+(14/12 04:47: da chi 102 FLOP, du kien 204, chi nhan 10). Vi tran 1000/24h la gioi han that,
+cho cac khoan cu het 24 gio roi xin du so khong lam giam tong FLOP nhan trong ngay.
+
+Dung chung: may nha (C:/Users/Admin/flop/flop_claim_loop.py import ham hold_until) va bot GitHub
+(chay buoc nay truoc "Run signed agent"; giu thi ghi FORK_FAUCET_HOLD=1 vao GITHUB_ENV ->
+workflow dat FLOP_FAUCET_ENABLED=off cho luot do). Loi doc explorer -> KHONG giu (nhu cu).
+"""
+import os, sys, time
+
+CAP, FLOOR, MULT, DAY = 1000.0, 10.0, 2.0, 24 * 3600
+WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
+EXPLORER = "https://testnet.flopscan.io/api/"
+
+
+def hold_until(now, grants, spent, mult=MULT, cap=CAP, floor=FLOOR):
+    """grants: [(ts_giay, FLOP)] cac lan faucet cap. spent: FLOP da chi tu lan cap gan nhat.
+    Tra None neu nen xin ngay, nguoc lai thoi diem (giay) nen xin lai."""
+    want = min(cap, max(floor, spent * mult))
+    live = sorted((t, a) for t, a in grants if now - t < DAY)
+    room = cap - sum(a for _, a in live)
+    if room >= want - 0.5:
+        return None
+    for t, a in live:                 # cac khoan het 24 gio dan -> tim luc du cho
+        room += a
+        if room >= want - 0.5:
+            return t + DAY + 120
+    return None
+
+
+def _get(path, params):
+    import requests
+    for _ in range(6):
+        try:
+            r = requests.get(EXPLORER + path, params=params, timeout=25)
+            if r.status_code == 200:
+                return r.json()
+        except Exception:
+            pass
+        time.sleep(5)
+    return None
+
+
+def read_state(now):
+    """(grants 24h+, da chi tu lan cap gan nhat) doc tu explorer; None neu khong doc duoc."""
+    import flop_agent_claim as fac
+    txs, off = [], 0
+    while off <= 300:
+        j = _get(f"accounts/{WALLET}/transactions", {"limit": 50, "offset": off})
+        rows = j if isinstance(j, list) else (j or {}).get("data")
+        if not isinstance(rows, list):
+            return None
+        txs += rows
+        ts = [int(t.get("timestamp") or 0) // 1000 for t in rows if isinstance(t, dict)]
+        if len(rows) < 50 or (ts and min(ts) < now - DAY):
+            break
+        off += 50
+    grants = [(g["ts"], g["amount"]) for g in fac.incoming_grants(txs, WALLET) if g["amount"] >= 1]
+    if not grants:
+        return [], 0.0
+    last = max(t for t, _ in grants)
+    c = _get("compute-channels", {"agent": WALLET, "limit": 60})
+    rows = (c or {}).get("data")
+    if not isinstance(rows, list):
+        return None
+    spent = sum(int(x["escrow"]) / 1e18 for x in rows
+                if x.get("paymentStatus") == "PAID" and int(x.get("openedAt") or 0) // 1000 >= last)
+    return grants, spent
+
+
+def main():
+    now = time.time()
+    st = read_state(now)
+    if st is None:
+        print("::notice::fork faucet gate: khong doc duoc explorer -> de faucet chay nhu cu")
+        return
+    grants, spent = st
+    used = sum(a for t, a in grants if now - t < DAY)
+    h = hold_until(now, grants, spent)
+    want = min(CAP, max(FLOOR, spent * MULT))
+    if h is None:
+        print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, du kien {want:.0f} -> xin")
+        return
+    when = time.strftime("%d/%m %H:%M", time.gmtime(h + 7 * 3600))
+    print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, con {CAP - used:.0f} < du kien "
+          f"{want:.0f} -> GIU, xin luc {when} (gio VN) de khong mat phan gap doi")
+    env = os.environ.get("GITHUB_ENV")
+    if env:
+        with open(env, "a", encoding="utf-8") as f:
+            f.write("FORK_FAUCET_HOLD=1\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # khong bao gio lam hong luot chay
+        print(f"::warning::fork faucet gate loi {type(e).__name__}: {e} -> de faucet chay nhu cu")
+    sys.exit(0)
