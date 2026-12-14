@@ -184,7 +184,19 @@ def _fork_sweep_wrap(_orig):
             import urllib.request as _ur
             _rq = _ur.Request("https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr,
                               headers={"User-Agent": "flop-agent/1.0", "Accept": "application/json"})
-            rows = json.loads(_ur.urlopen(_rq, timeout=20).read().decode()).get("data") or []
+            rows = None
+            for _i in range(6):                   # explorer hay 503 / "Era-T reader unavailable": thu lai
+                try:
+                    _j = json.loads(_ur.urlopen(_rq, timeout=20).read().decode())
+                    if isinstance(_j, dict) and isinstance(_j.get("data"), list):
+                        rows = _j["data"]
+                        break
+                except Exception:
+                    pass
+                time.sleep(8)
+            if rows is None:
+                print("::notice title=fork sweep::explorer loi 6 lan — bo qua luot nay")
+                return out
             sw = {k: v for k, v in dict(g.get("fork_sweep") or {}).items() if now - v[1] < 7 * 86400}
             pend = {str(p.get("channel") or "").lower() for p in (g.get("pending") or []) if isinstance(p, dict)}
             todo = []
