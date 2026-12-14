@@ -173,13 +173,16 @@ def _fork_sweep_wrap(_orig):
         try:
             clock, deadline, now = kw.get("clock") or time.time, kw.get("deadline"), int(kw.get("now") or time.time())
             if deadline is not None and deadline - clock() < 400:
+                print(f"::notice title=fork sweep::con {int(deadline - clock())} s < 400 s — bo qua luot nay")
                 return out
             wkey = fg.wallet_key(kw.get("agent_key"))
             if wkey is None:
+                print("::notice title=fork sweep::khong co khoa vi — bo qua")
                 return out
             addr = fg.wallet_address(wkey)
             g = state.get(KEY)
             if not isinstance(g, dict):
+                print("::notice title=fork sweep::state chua co muc vi — bo qua")
                 return out
             import urllib.request as _ur
             _rq = _ur.Request("https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr,
