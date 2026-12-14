@@ -203,10 +203,12 @@ def _fork_sweep_wrap(_orig):
             if todo:
                 res = recover_channels(todo[:2], wkey=wkey, addr=addr, network=kw.get("network"),
                                        runner=kw.get("runner") or _run, log=log)
-                for cid, d in res.items():
-                    log(f"[fork] quet explorer: {cid[:12]}... -> {d.get('action')} ok={d.get('ok')} {str(d.get('error') or '')[:80]}")
+                for cid in todo[:2]:
+                    d = res.get(cid) or {}
+                    print(f"::notice title=fork sweep::kenh {cid[:12]} lan {sw[cid][0]}/4 -> state={d.get('state')} "
+                          f"action={d.get('action')} ok={d.get('ok')} {str(d.get('error') or ('khong co ket qua' if not d else ''))[:100]}")
         except Exception as e:
-            log(f"[fork] quet explorer kenh khoa loi {type(e).__name__} — bo qua luot nay")
+            print(f"::notice title=fork sweep::loi {type(e).__name__} — bo qua luot nay")
         return out
     return run_step
 
