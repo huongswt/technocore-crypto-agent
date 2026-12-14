@@ -156,34 +156,74 @@ if all(x in _d for x in ("def _run(", "def last_json(", "_RPC_DOWN_MARKERS")) an
     print("fork patch: CLI hai RPC applied")
 else:
     print("::warning title=Fork patch::CLI hai RPC: khong tim thay ham chay CLI — bo qua")
-# 14/12: phien 6.06 FLOP mo 12/12 11:15 van LOCKED/open 40+ gio — bot mat dau (khong trong pending, khong trong khung
-# chain) nen khong bao gio gui timeout. Quet explorer: kenh cua vi con LOCKED/open qua 3 gio -> dua vao danh sach lay lai
-# escrow (flop_recover.mjs chi hoan kenh QUA HAN dung ten vi; kenh khac chi doc). Moi kenh toi da 4 lan, cach nhau 1 gio.
-_SW = """    extra = {}
+# 14/12: phien 6.06 FLOP mo 12/12 11:15 van LOCKED/open 40+ gio — bot mat dau (khong trong pending) nen khong bao gio
+# gui timeout. Ban va theo cho trong ham bi loi rieng doi cau truc ("khong tim thay cho va" moi luot) -> gio GOI BOC
+# run_step o cuoi file: sau luot chinh, quet explorer, kenh cua vi con LOCKED/open qua 3 gio -> recover_channels
+# (flop_recover.mjs chi hoan kenh QUA HAN dung ten vi). Moi kenh toi da 4 lan, cach nhau 1 gio; chi khi luot con >= 400 s.
+_SW = r'''
+
+# --- fork: quet kenh khoa (boc run_step) ---
+_DURABLE_TOP = tuple(_DURABLE_TOP) + ("fork_sweep",)
+
+
+def _fork_sweep_wrap(_orig):
+    def run_step(state, *a, **kw):
+        out = _orig(state, *a, **kw)
+        log = kw.get("log") or print
+        try:
+            clock, deadline, now = kw.get("clock") or time.time, kw.get("deadline"), int(kw.get("now") or time.time())
+            if deadline is not None and deadline - clock() < 400:
+                return out
+            wkey = fg.wallet_key(kw.get("agent_key"))
+            if wkey is None:
+                return out
+            addr = fg.wallet_address(wkey)
+            g = state.get(KEY)
+            if not isinstance(g, dict):
+                return out
+            import urllib.request as _ur
+            _rq = _ur.Request("https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr,
+                              headers={"User-Agent": "flop-agent/1.0", "Accept": "application/json"})
+            rows = json.loads(_ur.urlopen(_rq, timeout=20).read().decode()).get("data") or []
+            sw = {k: v for k, v in dict(g.get("fork_sweep") or {}).items() if now - v[1] < 7 * 86400}
+            pend = {str(p.get("channel") or "").lower() for p in (g.get("pending") or []) if isinstance(p, dict)}
+            todo = []
+            for r in rows:
+                if not (isinstance(r, dict) and r.get("paymentStatus") == "LOCKED" and r.get("status") == "open"
+                        and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600):
+                    continue
+                cid = str(r.get("channelId") or "").lower()
+                t = sw.get(cid) or [0, 0]
+                if not cid or cid in pend or t[0] >= 4 or now - t[1] < 3600:
+                    continue
+                sw[cid] = [t[0] + 1, now]
+                todo.append(cid)
+                log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
+            g["fork_sweep"] = sw
+            if todo:
+                res = recover_channels(todo[:2], wkey=wkey, addr=addr, network=kw.get("network"),
+                                       runner=kw.get("runner") or _run, log=log)
+                for cid, d in res.items():
+                    log(f"[fork] quet explorer: {cid[:12]}... -> {d.get('action')} ok={d.get('ok')} {str(d.get('error') or '')[:80]}")
+        except Exception as e:
+            log(f"[fork] quet explorer kenh khoa loi {type(e).__name__} — bo qua luot nay")
+        return out
+    return run_step
+
+
+run_step = _fork_sweep_wrap(run_step)
+'''
+_d = open(D, encoding="utf-8").read()
+_need = ("def run_step(state", "def recover_channels(", "_DURABLE_TOP = (", "fg.wallet_key(", "fg.wallet_address(", "\nKEY = ")
+if all(x in _d for x in _need) and "_fork_sweep_wrap" not in _d:
     try:
-        import urllib.request as _ur
-        _sw = dict(g.get("fork_sweep") or {})
-        _u = "https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr
-        _rq = _ur.Request(_u, headers={"User-Agent": "flop-agent/1.0", "Accept": "application/json"})  # khong UA -> 403
-        _rows = json.loads(_ur.urlopen(_rq, timeout=20).read().decode()).get("data") or []
-        _old = [r for r in _rows if isinstance(r, dict) and r.get("paymentStatus") == "LOCKED"
-                and r.get("status") == "open" and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600]
-        _have = {str(r.get("channelId") or "").lower() for r in (chain_rows or [])}
-        for r in _old:
-            cid = str(r.get("channelId") or "").lower()
-            t = _sw.get(cid) or [0, 0]
-            if cid in _have or t[0] >= 4 or now - t[1] < 3600:
-                continue
-            _sw[cid] = [t[0] + 1, now]
-            chain_rows = list(chain_rows or []) + [r]
-            log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
-        g["fork_sweep"] = {k: v for k, v in _sw.items() if now - v[1] < 7 * 86400}
-    except Exception as _e:
-        log(f"[fork] quet explorer kenh khoa loi {type(_e).__name__} — bo qua luot nay")
-    if chain_rows:
-"""
-patch("quet kenh khoa", D, [("    extra = {}\n    if chain_rows:\n", _SW, 1),
-                             ('"fail_run", "fee_wait", "fee_last")', '"fail_run", "fee_wait", "fee_last", "fork_sweep")', 1)])
+        compile(_d + _SW, D, "exec")
+        open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _SW)
+        print("fork patch: quet kenh khoa applied")
+    except SyntaxError as e:
+        print(f"::warning title=Fork patch::quet kenh khoa: khong bien dich duoc ({e.msg}) — bo qua")
+else:
+    print("::warning title=Fork patch::quet kenh khoa: thieu " + ", ".join(x.strip() for x in _need if x not in _d) + " — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
 sys.exit(0)
