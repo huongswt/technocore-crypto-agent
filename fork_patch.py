@@ -156,6 +156,33 @@ if all(x in _d for x in ("def _run(", "def last_json(", "_RPC_DOWN_MARKERS")) an
     print("fork patch: CLI hai RPC applied")
 else:
     print("::warning title=Fork patch::CLI hai RPC: khong tim thay ham chay CLI — bo qua")
+# 14/12: phien 6.06 FLOP mo 12/12 11:15 van LOCKED/open 40+ gio — bot mat dau (khong trong pending, khong trong khung
+# chain) nen khong bao gio gui timeout. Quet explorer: kenh cua vi con LOCKED/open qua 3 gio -> dua vao danh sach lay lai
+# escrow (flop_recover.mjs chi hoan kenh QUA HAN dung ten vi; kenh khac chi doc). Moi kenh toi da 4 lan, cach nhau 1 gio.
+_SW = """    extra = {}
+    try:
+        import urllib.request as _ur
+        _sw = dict(g.get("fork_sweep") or {})
+        _u = "https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr
+        _rows = json.loads(_ur.urlopen(_u, timeout=20).read().decode()).get("data") or []
+        _old = [r for r in _rows if isinstance(r, dict) and r.get("paymentStatus") == "LOCKED"
+                and r.get("status") == "open" and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600]
+        _have = {str(r.get("channelId") or "").lower() for r in (chain_rows or [])}
+        for r in _old:
+            cid = str(r.get("channelId") or "").lower()
+            t = _sw.get(cid) or [0, 0]
+            if cid in _have or t[0] >= 4 or now - t[1] < 3600:
+                continue
+            _sw[cid] = [t[0] + 1, now]
+            chain_rows = list(chain_rows or []) + [r]
+            log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
+        g["fork_sweep"] = {k: v for k, v in _sw.items() if now - v[1] < 7 * 86400}
+    except Exception as _e:
+        log(f"[fork] quet explorer kenh khoa loi {type(_e).__name__} — bo qua luot nay")
+    if chain_rows:
+"""
+patch("quet kenh khoa", D, [("    extra = {}\n    if chain_rows:\n", _SW, 1),
+                             ('"fail_run", "fee_wait", "fee_last")', '"fail_run", "fee_wait", "fee_last", "fork_sweep")', 1)])
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
 sys.exit(0)
