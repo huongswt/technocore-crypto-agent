@@ -443,6 +443,7 @@ jobs:
           FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '1' }}
           # Chia số dư đầu lượt thành N phần, mỗi phiên cọc tối đa 1/N (core private; mặc định 1 = dồn hết).
           FLOP_DIRECT_SPLIT: ${{ vars.FLOP_DIRECT_SPLIT }}
+          FLOP_DIRECT_MIN_SESSION_FLOP: ${{ vars.FLOP_DIRECT_MIN_SESSION_FLOP }}
           FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX }}
           # Tự tìm miner còn chỗ từ thư mục công khai (core): on/off, số miner thêm mỗi lượt (mặc định 15), URL thư mục.
           FLOP_DIRECT_DISCOVER: ${{ vars.FLOP_DIRECT_DISCOVER || 'off' }}
@@ -518,6 +519,7 @@ jobs:
           FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC }}
           # RPC đọc nonce ví (gỡ sớm khoản giữ "không rõ kết quả"); trống = testnet.flop.network trên testnet.
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
+          FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
           # Giới hạn chờ kết nối RPC của CLI (ms, `--rpc-timeout`); trống = 60000. CLI mặc định 10000 hụt khi testnet đông.
           FLOP_DIRECT_RPC_TIMEOUT_MS: ${{ vars.FLOP_DIRECT_RPC_TIMEOUT_MS }}
           # Chấm sức khoẻ miner qua explorer (mặc định bật; "off" = xoay vòng mù như cũ).
