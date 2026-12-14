@@ -15,6 +15,7 @@ RPCS = [u for u in [os.environ.get("FLOP_DIRECT_RPC_URL", "").strip()] if u.star
     "https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/"]
 CLI_LIMIT = Decimal(os.environ.get("FORK_CLI_FEE_LIMIT") or "0")
 SDK_CAP = (os.environ.get("FORK_SDK_FEE_MULT") or "").strip() or "100"
+HARD_CAP = int(os.environ.get("FORK_SDK_FEE_HARD_CAP") or "200")
 
 
 def read_mult():
@@ -42,7 +43,15 @@ def main():
     if m is None:
         val, why = SDK_CAP, f"khong doc duoc he so phi -> giu tran SDK {SDK_CAP}x"
     elif m > CLI_LIMIT:
-        val, why = SDK_CAP, f"he so phi {m:.1f}x -> mo qua SDK (tran {SDK_CAP}x, cho miner 180 s)"
+        val = SDK_CAP
+        # 14/12 toi: he so len ~99x > tran 95x -> 174 FLOP nam yen ca gio. Tran tu nang theo he so (+15%, toi da
+        # HARD_CAP); chi phi van bi chan boi tran phi = 10% tien coc (ban va "tran phi theo coc").
+        try:
+            if m * Decimal("1.05") > Decimal(SDK_CAP):
+                val = str(min(HARD_CAP, int(m * Decimal("1.15")) + 1))
+        except Exception:
+            val = SDK_CAP
+        why = f"he so phi {m:.1f}x -> mo qua SDK (tran {val}x, cho miner 180 s)"
     else:
         val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
     print(f"::notice::fork fee mode: {why}")
