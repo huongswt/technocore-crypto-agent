@@ -202,13 +202,14 @@ def _fork_sweep_wrap(_orig):
                 return out
             sw = {k: v for k, v in dict(g.get("fork_sweep") or {}).items() if now - v[1] < 7 * 86400}
             pend = {str(p.get("channel") or "").lower() for p in (g.get("pending") or []) if isinstance(p, dict)}
-            todo = []
+            todo, seen = [], []
             for r in rows:
                 if not (isinstance(r, dict) and r.get("paymentStatus") == "LOCKED" and r.get("status") == "open"
                         and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600):
                     continue
                 cid = str(r.get("channelId") or "").lower()
                 t = sw.get(cid) or [0, 0]
+                seen.append(f"{cid[:12]}(lan {t[0]}/4, {'pending' if cid in pend else str(max(0, 3600 - (now - t[1]))) + ' s nua'})")
                 if cid and t[0] >= 4:
                     print(f"::notice title=fork sweep::kenh {cid[:12]} van LOCKED sau 4/4 lan lay lai — can nguoi xem")
                 if not cid or cid in pend or t[0] >= 4 or now - t[1] < 3600:
@@ -217,6 +218,8 @@ def _fork_sweep_wrap(_orig):
                 todo.append(cid)
                 log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
             g["fork_sweep"] = sw
+            if seen and not todo:
+                print("::notice title=fork sweep::kenh LOCKED cu chua toi luot: " + ", ".join(seen[:4]))
             if todo:
                 res = recover_channels(todo[:2], wkey=wkey, addr=addr, network=kw.get("network"),
                                        runner=kw.get("runner") or _run, log=log)
