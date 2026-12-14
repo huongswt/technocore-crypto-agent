@@ -201,7 +201,17 @@ def _fork_sweep_wrap(_orig):
                 print("::notice title=fork sweep::explorer loi 6 lan — bo qua luot nay")
                 return out
             sw = {k: v for k, v in dict(g.get("fork_sweep") or {}).items() if now - v[1] < 7 * 86400}
-            pend = {str(p.get("channel") or "").lower() for p in (g.get("pending") or []) if isinstance(p, dict)}
+            # Kenh con trong pending ma loi rieng da BO (da gui rec_tx / het rec_tries) va im lang qua 3 gio -> cung quet.
+            pend = set()
+            for p in (g.get("pending") or []):
+                if not isinstance(p, dict) or not p.get("channel"):
+                    continue
+                gave_up = bool(p.get("rec_tx")) or int(p.get("rec_tries") or 0) >= RECOVER_MAX_TRIES
+                if not (gave_up and now - int(p.get("rec_at") or p.get("ts") or now) >= 3 * 3600):
+                    pend.add(str(p["channel"]).lower())
+                    if str(p["channel"]).lower().startswith("0x"):
+                        print(f"::notice title=fork sweep::pending {str(p['channel'])[:12]} rec_tries={p.get('rec_tries')} "
+                              f"rec_tx={str(p.get('rec_tx') or '')[:12]} rec_at={p.get('rec_at')} err={str(p.get('error') or '')[:40]}")
             todo, seen = [], []
             for r in rows:
                 if not (isinstance(r, dict) and r.get("paymentStatus") == "LOCKED" and r.get("status") == "open"
