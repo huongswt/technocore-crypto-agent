@@ -164,7 +164,8 @@ _SW = """    extra = {}
         import urllib.request as _ur
         _sw = dict(g.get("fork_sweep") or {})
         _u = "https://testnet.flopscan.io/api/compute-channels?limit=100&agent=" + addr
-        _rows = json.loads(_ur.urlopen(_u, timeout=20).read().decode()).get("data") or []
+        _rq = _ur.Request(_u, headers={"User-Agent": "flop-agent/1.0", "Accept": "application/json"})  # khong UA -> 403
+        _rows = json.loads(_ur.urlopen(_rq, timeout=20).read().decode()).get("data") or []
         _old = [r for r in _rows if isinstance(r, dict) and r.get("paymentStatus") == "LOCKED"
                 and r.get("status") == "open" and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600]
         _have = {str(r.get("channelId") or "").lower() for r in (chain_rows or [])}
