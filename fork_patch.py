@@ -206,6 +206,8 @@ def _fork_sweep_wrap(_orig):
                     continue
                 cid = str(r.get("channelId") or "").lower()
                 t = sw.get(cid) or [0, 0]
+                if cid and t[0] >= 4:
+                    print(f"::notice title=fork sweep::kenh {cid[:12]} van LOCKED sau 4/4 lan lay lai — can nguoi xem")
                 if not cid or cid in pend or t[0] >= 4 or now - t[1] < 3600:
                     continue
                 sw[cid] = [t[0] + 1, now]
