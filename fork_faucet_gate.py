@@ -104,6 +104,21 @@ def main():
     hold()
 
 
+def claim_check(now):
+    """Kiem lai NGAY LUC XIN (14/12 20:16: cong chay dau luot thay 'chua chi' -> cho xin; trong luot bot mo phien 173.72
+    FLOP roi moi xin -> faucet chi con cho 88, mat ~259 FLOP phan gap doi). Tra (ok, ly do, giu_toi|None)."""
+    st = read_state(now)
+    if st is None:
+        return False, "khong doc duoc explorer -> GIU", now + 300
+    grants, spent = st
+    used = sum(a for t, a in grants if now - t < DAY)
+    want = min(CAP, max(FLOOR, spent * MULT))
+    h = hold_until(now, grants, spent)
+    if h is None:
+        return True, f"da nhan {used:.0f}/1000, du kien {want:.0f} -> xin", None
+    return False, f"da nhan {used:.0f}/1000, con {CAP - used:.0f} < du kien {want:.0f} -> GIU", h
+
+
 def hold():
     env = os.environ.get("GITHUB_ENV")
     if env:

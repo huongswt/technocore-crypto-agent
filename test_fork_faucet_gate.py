@@ -109,3 +109,22 @@ def test_workflow_wires_hold():
     assert "python fork_faucet_gate.py" in y
     assert "env.FORK_FAUCET_HOLD == '1' && 'off' || vars.FLOP_FAUCET_ENABLED" in y
     assert y.index("fork_faucet_gate.py") < y.index("- name: Run signed agent")
+
+
+def test_claim_check_holds_when_spend_grew_inside_run(monkeypatch):
+    # 14/12 20:16: gate dau luot thay chi 0, trong luot mo phien 173.72 -> luc xin phai GIU (con 88 < 347).
+    import fork_faucet_gate as g
+    now = 1_800_000_000.0
+    monkeypatch.setattr(g, "read_state", lambda n: ([(now - 3600, 912.0)], 173.72))
+    ok, why, until = g.claim_check(now)
+    assert not ok and until and "GIU" in why
+    monkeypatch.setattr(g, "read_state", lambda n: ([(now - 3600, 500.0)], 173.72))
+    assert g.claim_check(now)[0] is True
+    monkeypatch.setattr(g, "read_state", lambda n: None)
+    ok, _, until = g.claim_check(now)
+    assert not ok and until == now + 300
+
+
+def test_patch_wraps_claim_run_step():
+    src = open("fork_patch.py", encoding="utf-8").read()
+    assert "_fork_gate_wrap" in src and "claim_check" in src

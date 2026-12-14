@@ -256,6 +256,44 @@ if all(x in _d for x in _need) and "_fork_sweep_wrap" not in _d:
         print(f"::warning title=Fork patch::quet kenh khoa: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::quet kenh khoa: thieu " + ", ".join(x.strip() for x in _need if x not in _d) + " — bo qua")
+# 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho
+# trong 1000/24h) va xoa moc chi -> mat ~259 FLOP. Boc flop_agent_claim.run_step: kiem lai han muc NGAY TRUOC khi xin.
+_CG = r'''
+
+# --- fork: kiem han muc faucet ngay luc xin ---
+def _fork_gate_wrap(_orig):
+    def run_step(rec, wallet_priv, address, now, *a, **kw):
+        if isinstance(rec, dict) and int(now) < int(rec.get("next_ts") or 0):
+            return _orig(rec, wallet_priv, address, now, *a, **kw)      # chua toi luot: ban goc tra "wait"
+        try:
+            import fork_faucet_gate as _fg
+            ok, why, until = _fg.claim_check(float(now))
+        except Exception as e:
+            ok, why, until = False, f"loi {type(e).__name__} -> GIU", float(now) + 300
+        if not ok:
+            print(f"::notice title=fork faucet::luc xin: {why}")
+            r = dict(rec) if isinstance(rec, dict) else {}
+            r["next_ts"] = int(until or (float(now) + 300))
+            r["at"] = int(now)
+            r["last_outcome"] = "fork_hold"
+            return r, "fork_hold", None
+        print(f"::notice title=fork faucet::luc xin: {why}")
+        return _orig(rec, wallet_priv, address, now, *a, **kw)
+    return run_step
+
+
+run_step = _fork_gate_wrap(run_step)
+'''
+_c = open("flop_agent_claim.py", encoding="utf-8").read()
+if "def run_step(rec, wallet_priv, address" in _c and "_fork_gate_wrap" not in _c:
+    try:
+        compile(_c + _CG, "flop_agent_claim.py", "exec")
+        open("flop_agent_claim.py", "w", encoding="utf-8").write(_c.rstrip("\n") + "\n" + _CG)
+        print("fork patch: kiem faucet luc xin applied")
+    except SyntaxError as e:
+        print(f"::warning title=Fork patch::kiem faucet luc xin: khong bien dich duoc ({e.msg}) — bo qua")
+else:
+    print("::warning title=Fork patch::kiem faucet luc xin: khong thay run_step cua flop_agent_claim — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
 sys.exit(0)
