@@ -7,7 +7,7 @@ cho cac khoan cu het 24 gio roi xin du so khong lam giam tong FLOP nhan trong ng
 
 Dung chung: may nha (C:/Users/Admin/flop/flop_claim_loop.py import ham hold_until) va bot GitHub
 (chay buoc nay truoc "Run signed agent"; giu thi ghi FORK_FAUCET_HOLD=1 vao GITHUB_ENV ->
-workflow dat FLOP_FAUCET_ENABLED=off cho luot do). Loi doc explorer -> KHONG giu (nhu cu).
+workflow dat FLOP_FAUCET_ENABLED=off cho luot do). Loi doc explorer / loi bat ky -> GIU (khong xin mu).
 """
 import os, sys, time
 
@@ -58,6 +58,8 @@ def read_state(now):
         if len(rows) < 50 or (ts and min(ts) < now - DAY):
             break
         off += 50
+    else:
+        return None      # chua doc het 24 gio giao dich -> khong biet du han muc -> GIU
     grants = [(g["ts"], g["amount"]) for g in fac.incoming_grants(txs, WALLET) if g["amount"] >= 1]
     if not grants:
         return [], 0.0
@@ -66,16 +68,28 @@ def read_state(now):
     rows = (c or {}).get("data")
     if not isinstance(rows, list):
         return None
-    spent = sum(int(x["escrow"]) / 1e18 for x in rows
-                if x.get("paymentStatus") == "PAID" and int(x.get("openedAt") or 0) // 1000 >= last)
-    return grants, spent
+    if len(rows) >= 60 and min(int(x.get("openedAt") or 0) // 1000 for x in rows) >= last:
+        return None      # co the con phien cu hon chua doc -> da chi bi thieu -> GIU
+    return grants, spent_after(rows, last)
+
+
+BAD = ("REFUND", "FAIL", "EXPIR", "CANCEL", "REJECT")
+
+
+def spent_after(rows, last):
+    """Lop 3 (than trong): tinh ca phien dang cho (chua PAID) vao so da chi -> du kien lon hon -> cho lau hon,
+    khong bao gio xin som. Chi bo phien da hoan/huy."""
+    return sum(int(x.get("escrow") or 0) / 1e18 for x in rows if isinstance(x, dict)
+               and int(x.get("openedAt") or 0) // 1000 >= last
+               and not any(b in str(x.get("paymentStatus") or "").upper() for b in BAD))
 
 
 def main():
     now = time.time()
     st = read_state(now)
-    if st is None:
-        print("::notice::fork faucet gate: khong doc duoc explorer -> de faucet chay nhu cu")
+    if st is None:   # Lop 2: khong biet han muc -> GIU (an toan), luot 5 phut sau doc lai
+        print("::warning::fork faucet gate: khong doc duoc explorer -> GIU luot nay (khong xin mu)")
+        hold()
         return
     grants, spent = st
     used = sum(a for t, a in grants if now - t < DAY)
@@ -87,6 +101,10 @@ def main():
     when = time.strftime("%d/%m %H:%M", time.gmtime(h + 7 * 3600))
     print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, con {CAP - used:.0f} < du kien "
           f"{want:.0f} -> GIU, xin luc {when} (gio VN) de khong mat phan gap doi")
+    hold()
+
+
+def hold():
     env = os.environ.get("GITHUB_ENV")
     if env:
         with open(env, "a", encoding="utf-8") as f:
@@ -96,6 +114,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as e:  # khong bao gio lam hong luot chay
-        print(f"::warning::fork faucet gate loi {type(e).__name__}: {e} -> de faucet chay nhu cu")
+    except Exception as e:  # khong lam hong luot chay; khong ro han muc -> GIU
+        print(f"::warning::fork faucet gate loi {type(e).__name__}: {e} -> GIU luot nay")
+        hold()
     sys.exit(0)
