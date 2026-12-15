@@ -38,8 +38,33 @@ def write(val):
                 f.write(f"FLOP_DIRECT_MAX_FEE_MULT={val}\n" if k == "GITHUB_ENV" else f"mult={val}\n")
 
 
+KEEP = Decimal(os.environ.get("FORK_KEEP_FLOP") or "5")
+OPEN_PER_MULT, REFUND_PER_MULT = Decimal("0.011"), Decimal("0.015")   # do 04/12 (flop_direct.py)
+
+
+def reserve(m):
+    """15/12 chu vi chot: coc mot phien = so du - 5 FLOP giu lai - phi mo kenh - phi lay lai coc phong khi loi.
+    Phan chua = 5 + phi mo x1.25 + phi lay lai x1.5 (he so co the tang giua luc doc va luc gui); doc loi -> tinh theo 100x."""
+    m = m if m is not None else Decimal(100)
+    return (KEEP + OPEN_PER_MULT * m * Decimal("1.25") + REFUND_PER_MULT * m * Decimal("1.5")).quantize(Decimal("0.01"))
+
+
+def write_reserve(m):
+    r = reserve(m)
+    out = os.environ.get("GITHUB_ENV")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(f"FORK_FEE_RESERVE={r}\n")
+    hs = ('%.0fx' % m) if m is not None else 'khong ro'
+    print(f"::notice::fork coc: chua {r} FLOP (giu {KEEP} + phi mo + phi lay lai o he so {hs}); coc = so du - {r}, 4..400")
+
+
 def main():
     m = read_mult()
+    try:
+        write_reserve(m)
+    except Exception as e:
+        print(f"::warning::fork coc: loi {e!r} -> giu muc chua mac dinh")
     if m is None:
         val, why = SDK_CAP, f"khong doc duoc he so phi -> giu tran SDK {SDK_CAP}x"
     elif m > CLI_LIMIT:

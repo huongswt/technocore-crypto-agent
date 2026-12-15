@@ -24,7 +24,7 @@ def test_case_14_12_holds():
     room = 1000 - sum(a for t, a in gr if h - t < D)
     assert room >= 204.44 - 0.5
     # 15/12: cho tron khoan qua 6 gio -> con 9 < 10 nen giu toi luc co >= 10 cho (khoan 15 het han)
-    h2 = g.hold_until(68000, gr, 102.22)
+    h2 = g.hold_until(68000, gr, 102.22, wait_max=6 * 3600)
     assert h2 == 0 + D + 120
 
 
@@ -118,6 +118,7 @@ def test_claim_check_holds_when_spend_grew_inside_run(monkeypatch):
     # 14/12 20:16: gate dau luot thay chi 0, trong luot mo phien 173.72 -> luc xin phai GIU (con 88 < 347).
     import fork_faucet_gate as g
     now = 1_800_000_000.0
+    monkeypatch.setattr(g, "WAIT_MAX", 6 * 3600)
     monkeypatch.setattr(g, "read_state", lambda n: ([(now - D + 1800, 912.0)], 173.72))
     ok, why, until = g.claim_check(now)                              # du cho sau 32 phut -> GIU cho tron 347
     assert not ok and until == now + 1800 + 120 and "GIU" in why
@@ -140,7 +141,8 @@ def test_patch_wraps_claim_run_step():
 def test_short_wait_holds_for_full_amount():
     now = 10 * D
     gr = [(now - D + 2 * 3600, 600), (now - 3600, 340)]              # con 60, du kien 400; 2 gio nua du cho
-    assert g.hold_until(now, gr, 200) == now - D + 2 * 3600 + D + 120
+    assert g.hold_until(now, gr, 200, wait_max=6 * 3600) == now - D + 2 * 3600 + D + 120
+    assert g.hold_until(now, gr, 200) is None                         # 15/12 chu vi: bo cho 24h -> xin ngay
 
 
 def test_long_wait_claims_remaining_room_now():

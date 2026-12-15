@@ -16,7 +16,7 @@ WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3Run
 EXPLORER = "https://testnet.flopscan.io/api/"
 
 
-WAIT_MAX = float(os.environ.get("FORK_FAUCET_WAIT_H") or "6") * 3600
+WAIT_MAX = float(os.environ.get("FORK_FAUCET_WAIT_H") or "0") * 3600
 PART_MIN = 10.0
 
 

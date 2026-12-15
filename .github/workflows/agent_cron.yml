@@ -458,8 +458,8 @@ jobs:
           # Đặt số -> escrow cố định.
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
-          FLOP_DIRECT_MAX_FLOP: "200"
-          FLOP_DIRECT_ESCROW_CAP: ${{ vars.FLOP_DIRECT_ESCROW_CAP }}
+          FLOP_DIRECT_MAX_FLOP: "400"
+          FLOP_DIRECT_ESCROW_CAP: ${{ '400' }}  # fork 15/12: tran coc 400
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}
@@ -487,8 +487,9 @@ jobs:
           FLOP_DIRECT_PACE: "off"
           # FLOP chừa lại cho phí giao dịch khi thu escrow theo số dư ví (mặc định 0.5).
           # Fork 09/12 (chủ ví chốt): luôn giữ lại 1 FLOP trong ví -> 10 FLOP faucet = khoảng 18 phiên 0.5 FLOP.
-          # Fork 12/12 toi (chu vi chot): luc nao cung chua 5 FLOP trong vi; phi mo/settle tru vao phan nay -> dat 5.2.
-          FLOP_DIRECT_FEE_RESERVE: "5.2"
+          # Fork 12/12 toi (chu vi chot): luc nao cung chua 5 FLOP trong vi. 15/12: chua = 5 + phi mo + phi lay lai coc,
+          # tinh theo he so phi o buoc "Fork - CLI or SDK by fee" (FORK_FEE_RESERVE); coc mot phien 4..400 FLOP.
+          FLOP_DIRECT_FEE_RESERVE: ${{ env.FORK_FEE_RESERVE || '8.6' }}
           # Phí mạng theo độ tắc: phí mở kênh ước tính > FEE_MAX (mặc định 0.3 FLOP; 0 = không chờ) thì chờ lượt sau,
           # tối đa FEE_WAIT_H giờ (mặc định 16) kể từ lúc ví có tiền; FEE_PER_MULT = FLOP phí mỗi đơn vị hệ số (0.011).
           FLOP_DIRECT_FEE_MAX: ${{ vars.FLOP_DIRECT_FEE_MAX }}

@@ -53,9 +53,11 @@ _c = '''try:
     _fa = avail() if max_flop is not None else None
 except NameError:
     _fa = None
-if _fa is not None and _fa >= 1:
+if _fa is not None:
     _fe = _fa.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    max_flop = format(min(Decimal(str(max_flop)), _fe), "f")
+    # 15/12 chu vi chot: coc = so du - 5 - phi mo - phi lay lai (da tru trong FEE_RESERVE), toi da 400, toi thieu 4.
+    # Duoi 4 -> dat 4 de loi tu dung voi ly do "so du thap" (khong mo phien vun).
+    max_flop = format(max(Decimal("4"), min(Decimal(str(max_flop)), _fe)), "f")
 '''
 patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
 
@@ -296,4 +298,17 @@ else:
     print("::warning title=Fork patch::kiem faucet luc xin: khong thay run_step cua flop_agent_claim — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
+# 15/12 chu vi chot: tran mot phien 400 FLOP (loi goc chan cung 200). Gan lai hang so o cuoi module: cac ham doc ten
+# toan cuc luc chay nen nhan 400.
+_h = open(D, encoding="utf-8").read()
+if "HARD_MAX_FLOP = Decimal(" in _h and "fork: tran 400" not in _h:
+    _x = '\n\nHARD_MAX_FLOP = Decimal("400")  # fork: tran 400\n'
+    try:
+        compile(_h + _x, D, "exec")
+        open(D, "w", encoding="utf-8").write(_h.rstrip("\n") + _x)
+        print("fork patch: tran coc 400 applied")
+    except SyntaxError as e:
+        print(f"::warning title=Fork patch::tran coc 400: khong bien dich duoc ({e.msg}) — bo qua")
+else:
+    print("::warning title=Fork patch::tran coc 400: khong thay HARD_MAX_FLOP — bo qua")
 sys.exit(0)
