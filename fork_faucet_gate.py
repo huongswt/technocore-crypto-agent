@@ -16,19 +16,37 @@ WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3Run
 EXPLORER = "https://testnet.flopscan.io/api/"
 
 
-def hold_until(now, grants, spent, mult=MULT, cap=CAP, floor=FLOOR):
+WAIT_MAX = float(os.environ.get("FORK_FAUCET_WAIT_H") or "6") * 3600
+PART_MIN = 10.0
+
+
+def hold_until(now, grants, spent, mult=MULT, cap=CAP, floor=FLOOR, wait_max=None):
     """grants: [(ts_giay, FLOP)] cac lan faucet cap. spent: FLOP da chi tu lan cap gan nhat.
-    Tra None neu nen xin ngay, nguoc lai thoi diem (giay) nen xin lai."""
+    Tra None neu nen xin ngay, nguoc lai thoi diem (giay) nen xin lai.
+
+    15/12: tran 1000/24h moi la gioi han that. Giu den khi du cho tron khoan gap doi chi co loi neu
+    cho ngan; cho lau (vd 22 gio) thi cho trong cua tran bi bo phi. Mo phong 5 ngay: giu tuyet doi
+    ~730 FLOP/ngay, xin phan con trong khi phai cho > 6 gio ~900-1000 FLOP/ngay.
+    -> Du cho trong <= WAIT_MAX (6 gio) thi cho; lau hon thi xin ngay phan con trong (>= 10)."""
+    wait_max = WAIT_MAX if wait_max is None else wait_max
     want = min(cap, max(floor, spent * mult))
     live = sorted((t, a) for t, a in grants if now - t < DAY)
     room = cap - sum(a for _, a in live)
     if room >= want - 0.5:
         return None
+    full, part, r = None, None, room
     for t, a in live:                 # cac khoan het 24 gio dan -> tim luc du cho
-        room += a
-        if room >= want - 0.5:
-            return t + DAY + 120
-    return None
+        r += a
+        if part is None and r >= PART_MIN:
+            part = t + DAY + 120
+        if r >= want - 0.5:
+            full = t + DAY + 120
+            break
+    if full is not None and full - now <= wait_max:
+        return full                   # sap du cho tron khoan -> cho
+    if room >= PART_MIN:
+        return None                   # cho lau -> xin ngay phan con trong, khong bo phi tran
+    return part if part is not None else full
 
 
 def _get(path, params):
@@ -96,11 +114,12 @@ def main():
     h = hold_until(now, grants, spent)
     want = min(CAP, max(FLOOR, spent * MULT))
     if h is None:
-        print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, du kien {want:.0f} -> xin")
+        print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, du kien {want:.0f}, "
+              f"se nhan ~{min(want, CAP - used):.0f} -> xin")
         return
     when = time.strftime("%d/%m %H:%M", time.gmtime(h + 7 * 3600))
     print(f"::notice::fork faucet gate: da nhan {used:.0f}/1000 trong 24h, con {CAP - used:.0f} < du kien "
-          f"{want:.0f} -> GIU, xin luc {when} (gio VN) de khong mat phan gap doi")
+          f"{want:.0f} -> GIU, xin luc {when} (gio VN)")
     hold()
 
 
@@ -115,7 +134,7 @@ def claim_check(now):
     want = min(CAP, max(FLOOR, spent * MULT))
     h = hold_until(now, grants, spent)
     if h is None:
-        return True, f"da nhan {used:.0f}/1000, du kien {want:.0f} -> xin", None
+        return True, f"da nhan {used:.0f}/1000, du kien {want:.0f}, se nhan ~{min(want, CAP - used):.0f} -> xin", None
     return False, f"da nhan {used:.0f}/1000, con {CAP - used:.0f} < du kien {want:.0f} -> GIU", h
 
 

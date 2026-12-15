@@ -19,10 +19,13 @@ def ch(ts, escrow, status):
 def test_case_14_12_holds():
     # da nhan 991 FLOP trong 24h, da chi 102 -> du kien 204: phai GIU toi khi du cho
     gr = [(0, 15), (7500, 29), (14000, 57), (23000, 113), (30000, 225), (38000, 448), (44000, 104)]
-    h = g.hold_until(68000, gr, 102.22)
+    h = g.hold_until(68000, gr, 102.22, wait_max=10 ** 9)
     assert h is not None
     room = 1000 - sum(a for t, a in gr if h - t < D)
     assert room >= 204.44 - 0.5
+    # 15/12: cho tron khoan qua 6 gio -> con 9 < 10 nen giu toi luc co >= 10 cho (khoan 15 het han)
+    h2 = g.hold_until(68000, gr, 102.22)
+    assert h2 == 0 + D + 120
 
 
 def test_room_enough_claims_now():
@@ -35,13 +38,13 @@ def test_old_grants_ignored():
 
 def test_floor_10_and_cap_1000():
     assert g.hold_until(D, [(D - 10, 995)], 0) is not None          # du kien toi thieu 10 > con 5
-    h = g.hold_until(D, [(D - 10, 10)], 900)                       # du kien 1800 -> tran 1000
+    h = g.hold_until(D, [(D - 10, 10)], 900, wait_max=10 ** 9)                       # du kien 1800 -> tran 1000
     assert h == D - 10 + D + 120
 
 
 def test_hold_time_is_first_moment_with_room():
     gr = [(100, 400), (200, 300), (300, 290)]
-    h = g.hold_until(1000, gr, 150)                                  # du kien 300, con 10
+    h = g.hold_until(1000, gr, 150, wait_max=10 ** 9)                # du kien 300, con 10
     assert h == 100 + D + 120                                        # sau khi 400 het han: con 410
 
 
@@ -115,9 +118,12 @@ def test_claim_check_holds_when_spend_grew_inside_run(monkeypatch):
     # 14/12 20:16: gate dau luot thay chi 0, trong luot mo phien 173.72 -> luc xin phai GIU (con 88 < 347).
     import fork_faucet_gate as g
     now = 1_800_000_000.0
+    monkeypatch.setattr(g, "read_state", lambda n: ([(now - D + 1800, 912.0)], 173.72))
+    ok, why, until = g.claim_check(now)                              # du cho sau 32 phut -> GIU cho tron 347
+    assert not ok and until == now + 1800 + 120 and "GIU" in why
     monkeypatch.setattr(g, "read_state", lambda n: ([(now - 3600, 912.0)], 173.72))
-    ok, why, until = g.claim_check(now)
-    assert not ok and until and "GIU" in why
+    ok, why, until = g.claim_check(now)                              # phai cho 23 gio -> xin ngay 88 con trong
+    assert ok and "~88" in why
     monkeypatch.setattr(g, "read_state", lambda n: ([(now - 3600, 500.0)], 173.72))
     assert g.claim_check(now)[0] is True
     monkeypatch.setattr(g, "read_state", lambda n: None)
@@ -128,3 +134,40 @@ def test_claim_check_holds_when_spend_grew_inside_run(monkeypatch):
 def test_patch_wraps_claim_run_step():
     src = open("fork_patch.py", encoding="utf-8").read()
     assert "_fork_gate_wrap" in src and "claim_check" in src
+
+
+# --- 15/12: khong bo phi tran khi phai cho lau --------------------------------
+def test_short_wait_holds_for_full_amount():
+    now = 10 * D
+    gr = [(now - D + 2 * 3600, 600), (now - 3600, 340)]              # con 60, du kien 400; 2 gio nua du cho
+    assert g.hold_until(now, gr, 200) == now - D + 2 * 3600 + D + 120
+
+
+def test_long_wait_claims_remaining_room_now():
+    now = 10 * D
+    gr = [(now - 3 * 3600, 600), (now - 3600, 340)]                  # con 60, phai cho 21 gio -> xin 60 ngay
+    assert g.hold_until(now, gr, 200) is None
+
+
+def test_long_wait_tiny_room_waits_for_ten():
+    now = 10 * D
+    gr = [(now - 20 * 3600, 30), (now - 3600, 965)]                   # con 5 < 10; 4 gio nua khoan 30 het han
+    assert g.hold_until(now, gr, 400) == now - 20 * 3600 + D + 120
+
+
+def test_policy_beats_strict_hold_in_simulation():
+    import math
+    def run(wait_max, H=120):
+        G = [(-11.13, 15), (-8.53, 28), (-7.18, 45), (-5.85, 89), (-4.93, 174), (-3.73, 88), (3.53, 168), (4.48, 333)]
+        G = [(t * 3600, a) for t, a in G]
+        t, spent, got, busy = 5.07 * 3600, 329.16, 0.0, 0
+        while t < H * 3600:
+            if t >= busy and spent > 0:
+                h = g.hold_until(t, G, spent, wait_max=wait_max)
+                if h is None:
+                    room = 1000 - sum(a for x, a in G if t - x < D)
+                    amt = min(room, min(1000, max(10, 2 * spent)))
+                    G.append((t, amt)); got += amt; spent = amt; busy = t + 2700 * math.ceil(amt / 200)
+            t += 600
+        return got
+    assert run(6 * 3600) > run(10 ** 9) + 500
