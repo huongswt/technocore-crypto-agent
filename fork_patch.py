@@ -311,4 +311,17 @@ if "HARD_MAX_FLOP = Decimal(" in _h and "fork: tran 400" not in _h:
         print(f"::warning title=Fork patch::tran coc 400: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::tran coc 400: khong thay HARD_MAX_FLOP — bo qua")
+# 15/12 21:29: loi goc thu phien cho vua so du toi MIN_FIT_ESCROW 0.5 -> mo phien 0.83 FLOP, trai luat chu vi
+# "khong mo phien duoi 4". Gan lai o cuoi module: duoi 4 FLOP thi dung (low_balance), cho faucet.
+_h = open(D, encoding="utf-8").read()
+if "MIN_FIT_ESCROW = Decimal(" in _h and "fork: coc toi thieu 4" not in _h:
+    _x = '\n\nMIN_FIT_ESCROW = Decimal("4")  # fork: coc toi thieu 4\n'
+    try:
+        compile(_h + _x, D, "exec")
+        open(D, "w", encoding="utf-8").write(_h.rstrip("\n") + _x)
+        print("fork patch: coc toi thieu 4 applied")
+    except SyntaxError as e:
+        print(f"::warning title=Fork patch::coc toi thieu 4: khong bien dich duoc ({e.msg}) — bo qua")
+else:
+    print("::warning title=Fork patch::coc toi thieu 4: khong thay MIN_FIT_ESCROW — bo qua")
 sys.exit(0)
