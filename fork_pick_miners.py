@@ -27,6 +27,17 @@ def get(url, **q):
     return None
 
 
+def big_adjust(s, rows, now):
+    """Vi nay coc lon (toi 400). 15/12: 8 miner tra tot phien nho nhung hong phien >= 50 FLOP (vd miner3 4/14 lon vs
+    190/296 tat ca). Du >= 4 phien lon da du tuoi -> diem = min(diem chung, diem phien lon); phien lon < 50% -> bo."""
+    big = [c for c in rows if (now - c["openedAt"]) / 6e4 >= 25 and int(c["escrow"]) >= 50e18]
+    if len(big) < 4: return s
+    bp = sum(c["paymentStatus"] == "PAID" for c in big)
+    b = (bp + 0.5 * 4) / (len(big) + 4)
+    if bp / len(big) < 0.5: return None
+    return min(s, b)
+
+
 def score(line):
     a, host = line.split()[:2]
     try:
@@ -53,6 +64,8 @@ def score(line):
     if len(old) < 5: return None                     # khong du mau -> khong doan (truoc day: mac dinh 70%)
     paid = sum(c["paymentStatus"] == "PAID" for c in old)
     s = (paid + 0.5 * 4) / (len(old) + 4)            # lam tron ve 50% voi 4 mau gia (LOCKED qua 25 phut = chua tra)
+    s = big_adjust(s, rows, now)
+    if s is None: return None
     if not re.fullmatch(r"0x[0-9a-f]{64}", mh): return None
     return s, len(old), f"{a} https://{host} {slug} {mh}"
 
