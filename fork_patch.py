@@ -40,7 +40,12 @@ patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 2700.0\n", "DIRECT_BUDGET
 
 # Bo cau hoi: fork_prompts.txt (moi dong mot cau); khong co file thi bien FLOP_GATEWAY_PROMPTS. Ban goc chi lay 200 cau.
 _o = 'raw = [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]'
-patch("fork_prompts.txt", A, [(_o, 'raw = [p.strip() for p in open("fork_prompts.txt", encoding="utf-8") '
+# 16/12 ban goc (#400) doc them FLOP_GATEWAY_PROMPTS_2, tran 600: cau cua fork_prompts.txt dung truoc, roi toi hai bien.
+_n = '    raw = []\n    for name in ("FLOP_GATEWAY_PROMPTS", "FLOP_GATEWAY_PROMPTS_2"):\n'
+patch("fork_prompts.txt", A, [(_n, '    raw = [p.strip() for p in open("fork_prompts.txt", encoding="utf-8") '
+                                   'if p.strip() and not p.startswith("#")] if os.path.exists("fork_prompts.txt") else []\n'
+                                   '    for name in ("FLOP_GATEWAY_PROMPTS", "FLOP_GATEWAY_PROMPTS_2"):\n', 1),
+                              ("\nGATEWAY_PROMPTS_MAX = 600 ", "\nGATEWAY_PROMPTS_MAX = 1000 ", 1)], [(_o, 'raw = [p.strip() for p in open("fork_prompts.txt", encoding="utf-8") '
                                    'if p.strip() and not p.startswith("#")] if os.path.exists("fork_prompts.txt") else []\n'
                                    '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]', 1),
                               ("raw[:200]", "raw[:1000]", 2)])
