@@ -329,4 +329,21 @@ if "MIN_FIT_ESCROW = Decimal(" in _h and "fork: coc toi thieu 4" not in _h:
         print(f"::warning title=Fork patch::coc toi thieu 4: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::coc toi thieu 4: khong thay MIN_FIT_ESCROW — bo qua")
+# 17/12 chu vi chot: TRUOC MOI PHIEN chi dung miner dat luat fork_strict.py (>= 90% PAID trong 50 kenh hoan tat gan
+# nhat toan mang, 10 kenh hoan tat gan nhat khong het han, co PAID trong 60 phut qua; "ready" loi goc kiem ngay sau).
+# Doc explorer moi (cache 60 s) moi lan blocked() xet miner -> ap ca cho danh sach co dinh lan phien thu 2 cua luot.
+_k = ('        if int(st.get("wait_until") or 0) > now:\n'
+      '            return "backoff"\n')
+_kn = _k + ('        try:\n'
+            '            import fork_strict as _fks\n'
+            '            _fw = _fks.reason(m["miner"])\n'
+            '        except Exception as _fe:\n'
+            '            _fw = f"loi kiem ({type(_fe).__name__})"\n'
+            '        if _fw:\n'
+            '            if m["miner"] not in _fks_logged:\n'
+            '                _fks_logged.add(m["miner"])\n'
+            '                log(f"[direct] fork strict: bo miner {m[\'miner\'][:8]}… — {_fw}")\n'
+            '            return "fork_strict"\n')
+_b = '    def blocked(m):\n'
+patch("kiem miner truoc moi phien", D, [(_k, _kn, 1), (_b, '    _fks_logged = set()\n\n' + _b, 1)])
 sys.exit(0)
