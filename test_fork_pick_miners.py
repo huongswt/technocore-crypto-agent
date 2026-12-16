@@ -30,3 +30,8 @@ def test_good_big_does_not_raise_score():
 def test_young_big_ignored():
     rows = [ch(100, "LOCKED", age_min=10)] * 10
     assert p.big_adjust(0.8, rows, NOW) == 0.8
+
+
+def test_qwen3_32b_excluded_by_default():
+    assert any(x in "qwen/qwen3-32b-fp8" for x in p.EXCLUDE_MODELS)
+    assert not any(x in "qwen/qwen3-14b" for x in p.EXCLUDE_MODELS)

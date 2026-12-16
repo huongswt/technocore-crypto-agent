@@ -13,6 +13,7 @@ MB = "https://mailbox.testnet.flop.network/api/session-offers"
 TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "7")), 110
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
+EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
 T0 = time.time()
 
 
@@ -44,6 +45,7 @@ def score(line):
         p = requests.post(f"https://{host}/session/info-proof", json={"challenge": secrets.token_hex(32)}, timeout=12).json()
         slug = ((p.get("model_identity") or {}).get("registry_model") or "").lower()
         if not p.get("ready") or not slug: return None
+        if any(x in slug for x in EXCLUDE_MODELS): return None   # chu vi 16/12: bo het miner qwen3-32B
     except (requests.RequestException, ValueError): return None
     offers = (get(MB, miner=a, limit=20) or {}).get("data") or []
     if not offers: return None
