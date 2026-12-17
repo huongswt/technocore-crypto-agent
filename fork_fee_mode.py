@@ -57,6 +57,13 @@ def fee_cap_mult():
     return Decimal(os.environ.get("FORK_FEE_PCT") or "0.10") * e / OPEN_PER_MULT
 
 
+def hold_sessions():
+    out = os.environ.get("GITHUB_ENV")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write("FORK_FEE_RESERVE=1000000\n")
+
+
 def reserve(m):
     """15/12 chu vi chot: coc mot phien = so du - 5 FLOP giu lai - phi mo kenh - phi lay lai coc phong khi loi.
     Phan chua = 5 + phi mo x1.25 + phi lay lai x1.5 (he so co the tang giua luc doc va luc gui); doc loi -> tinh theo 100x."""
@@ -99,6 +106,9 @@ def main():
         why = f"he so phi {m:.1f}x -> mo qua SDK (tran {val}x, cho miner 180 s)"
         if fee_cap is not None and m > fee_cap:
             why = f"he so phi {m:.1f}x > {fee_cap:.0f}x (phi mo > 10% coc {escrow()} FLOP) -> GIU, cho phi giam"
+            # 17/12 21:41: tran SDK 9x khong du -- loi roi xuong CLI va van mo phien o 40x (mat ~1 FLOP phi). Chan
+            # cung: dat phan chua rat lon -> loi thay khong du so du kha dung -> luot nay khong mo phien nao.
+            hold_sessions()
     else:
         val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
     print(f"::notice::fork fee mode: {why}")
