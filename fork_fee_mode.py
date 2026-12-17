@@ -42,6 +42,21 @@ KEEP = Decimal(os.environ.get("FORK_KEEP_FLOP") or "5")
 OPEN_PER_MULT, REFUND_PER_MULT = Decimal("0.011"), Decimal("0.015")   # do 04/12 (flop_direct.py)
 
 
+def escrow():
+    try:
+        return Decimal(os.environ.get("FLOP_DIRECT_MAX_FLOP") or "2")
+    except Exception:
+        return Decimal(2)
+
+
+def fee_cap_mult():
+    """He so phi toi da de phi mo kenh <= FORK_FEE_PCT (10%) tien coc. Coc lon (>= 100) -> khong gioi han o day."""
+    e = escrow()
+    if e >= 100:
+        return None
+    return Decimal(os.environ.get("FORK_FEE_PCT") or "0.10") * e / OPEN_PER_MULT
+
+
 def reserve(m):
     """15/12 chu vi chot: coc mot phien = so du - 5 FLOP giu lai - phi mo kenh - phi lay lai coc phong khi loi.
     Phan chua = 5 + phi mo x1.25 + phi lay lai x1.5 (he so co the tang giua luc doc va luc gui); doc loi -> tinh theo 100x."""
@@ -76,7 +91,14 @@ def main():
                 val = str(min(HARD_CAP, int(m * Decimal("1.15")) + 1))
         except Exception:
             val = SDK_CAP
+        # 17/12 14:16: coc 2 FLOP, he so 55x -> phi mo ~0.58 FLOP = 29% coc (luat: phi <= 10% coc). Tran he so phi
+        # = 10% coc / phi mo moi 1x; he so cao hon -> SDK tu choi mo, bot cho phi giam (khong dot FLOP vao phi).
+        fee_cap = fee_cap_mult()
+        if fee_cap is not None and Decimal(val) > fee_cap:
+            val = str(max(1, int(fee_cap)))
         why = f"he so phi {m:.1f}x -> mo qua SDK (tran {val}x, cho miner 180 s)"
+        if fee_cap is not None and m > fee_cap:
+            why = f"he so phi {m:.1f}x > {fee_cap:.0f}x (phi mo > 10% coc {escrow()} FLOP) -> GIU, cho phi giam"
     else:
         val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
     print(f"::notice::fork fee mode: {why}")
