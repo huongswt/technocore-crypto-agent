@@ -487,7 +487,7 @@ jobs:
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           # Nhiều lượt trong một kênh (lõi private, LongSession của SDK): số lượt mỗi kênh, 1 = như cũ.
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '4' }}  # ban chinh: 4 luot ~1.2M G_n vs ~300k 1 luot
+          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '15' }}  # 17/12: 15 luot/kenh coc 1 FLOP ~0.2 voucher (vi khac do duoc)
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
@@ -530,7 +530,7 @@ jobs:
           FLOP_DIRECT_VIA: ${{ vars.FLOP_DIRECT_VIA }}
           # Mạng mua trực tiếp (testnet | devnet); trống = theo TESTNET_ENABLED. Thời hạn kênh (giây) cho --max-duration.
           FLOP_DIRECT_NETWORK: ${{ vars.FLOP_DIRECT_NETWORK }}
-          FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '900' }}
+          FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}
           # RPC đọc nonce ví (gỡ sớm khoản giữ "không rõ kết quả"); trống = testnet.flop.network trên testnet.
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
           FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
