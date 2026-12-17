@@ -48,7 +48,7 @@ def _chunks(corpus, words: int):
             if n >= words:
                 yield name, start + 1, i + 1, "\n".join(buf)
                 start, buf, n = i + 1, [], 0
-        if n >= words // 2:
+        if n >= int(words * 0.95):
             yield name, start + 1, len(lines), "\n".join(buf)
 
 
