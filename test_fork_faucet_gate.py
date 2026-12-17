@@ -173,3 +173,21 @@ def test_policy_beats_strict_hold_in_simulation():
             t += 600
         return got
     assert run(6 * 3600) > run(10 ** 9) + 500
+
+
+import pytest as _pt
+
+
+@_pt.fixture(autouse=True)
+def _cap1000(monkeypatch):
+    """Cac bai cu viet cho tran 1000; tran that doc tu /limits (refresh_cap) -> tat mang trong test."""
+    monkeypatch.setattr(g, "CAP", 1000.0)
+    monkeypatch.setattr(g, "refresh_cap", lambda get=None: g.CAP)
+
+
+def test_refresh_cap_reads_limits(monkeypatch):
+    monkeypatch.undo()
+    class R:
+        def json(self): return {"agent": {"rolling24HourCapFlop": 100}}
+    assert g.refresh_cap(get=lambda *a, **k: R()) == 100.0
+    assert g.hold_until(0, [(0, 95.0)], 10.0, wait_max=0) is not None
