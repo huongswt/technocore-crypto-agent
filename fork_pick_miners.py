@@ -67,6 +67,9 @@ def bad_for_us():
     return {c["miner"] for c in rows if c.get("paymentStatus") == "REFUNDED" and (now - c["openedAt"]) / 36e5 <= BAN_H}
 
 
+MIN_MODEL_B = float(os.environ.get("FORK_MIN_MODEL_B") or 14)
+
+
 def model_size(entry):
     """Ty tham so (B) tu slug "qwen/qwen3-14b" trong dong miner; khong ro -> 0."""
     m = re.search(r"(\d+(?:\.\d+)?)b\b", (entry.split()[2:3] or [""])[0].lower())
@@ -81,6 +84,12 @@ def main():
     # 17/12: voucher = aggregateGn x 2e-8, Gn ~ 2 x so tham so model x token -> cung coc 2 FLOP, miner 14B cho ~3.5x
     # voucher so voi 4B. Moi miner trong `got` da dat luat chat (>= 90% PAID) -> uu tien model LON truoc, roi ti le PAID.
     got.sort(key=lambda x: (-model_size(x[2]), -x[0], -x[1]))
+    # 17/12 12:47: cung coc 2 FLOP, miner 4B chi do 38k Gn (0.00077 voucher); 14B ~3.5x. FLOP faucet chi 100/ngay ->
+    # khong tieu FLOP vao model nho: chi giu miner >= FORK_MIN_MODEL_B (mac dinh 14). Khong co -> luot nay khong mo phien.
+    small = [x for x in got if model_size(x[2]) < MIN_MODEL_B]
+    if small:
+        print("::notice::fork pick: bo model nho (<" + f"{MIN_MODEL_B:g}B): " + ", ".join(x[2].split()[1][8:] for x in small))
+        got = [x for x in got if model_size(x[2]) >= MIN_MODEL_B]
     bad = bad_for_us()
     keep = [x for x in got if x[2].split()[0] not in bad]
     if len(keep) < len(got) and keep:

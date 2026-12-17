@@ -22,3 +22,7 @@ def test_model_size_prefers_bigger():
     assert p.model_size("5A https://x qwen/qwen3-14b 0x1") == 14.0
     assert p.model_size("5A https://x qwen/qwen3-4b 0x1") == 4.0
     assert p.model_size("5A https://x") == 0.0
+
+
+def test_min_model_default_14():
+    assert p.MIN_MODEL_B == 14.0
