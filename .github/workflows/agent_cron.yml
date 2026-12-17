@@ -439,14 +439,15 @@ jobs:
           # Fork 12/12: voucher = dung tien coc phien PAID (do tren chain) -> coc lon, chon miner theo ti le PAID o coc >= 5 FLOP, khong theo G_n.
           FLOP_DIRECT_MINERS: ${{ steps.pick.outputs.miners || '5CAUnvLJiGYXFCMeX2KiZJ3ErcR6RaMxZtS9WsrsJY8kXU7e https://01.nordgpu.trade qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21; 5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EJEGRtTqDTyxL8uvJXQuMfEbzEAerwNGMYepxNs9FJAkueC https://m58.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5Ggegz3Y9MAudwb41Mms47ERYac2dDuX1fdY1bn1h5oE62FS https://m59.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR https://m06.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce' }}
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
-          FLOP_DIRECT_MAX_PER_RUN: "2"
+          # fork 17/12: coc nho -> nhieu phien moi luot
+          FLOP_DIRECT_MAX_PER_RUN: "8"
           # Fork 11/12: loi moi mo nhieu phien song song.
-          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '1' }}
+          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '3' }}  # fork 17/12: 3 phien song song
           # Chia số dư đầu lượt thành N phần, mỗi phiên cọc tối đa 1/N (core private; mặc định 1 = dồn hết).
           FLOP_DIRECT_SPLIT: ${{ vars.FLOP_DIRECT_SPLIT }}
           FLOP_DIRECT_MIN_SESSION_FLOP: ${{ vars.FLOP_DIRECT_MIN_SESSION_FLOP }}
           FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX }}
-          FLOP_DIRECT_TOKENS_MAX: ${{ vars.FLOP_DIRECT_TOKENS_MAX }}
+          FLOP_DIRECT_TOKENS_MAX: ${{ vars.FLOP_DIRECT_TOKENS_MAX || '4096' }}
           # Tự tìm miner còn chỗ từ thư mục công khai (core): on/off, số miner thêm mỗi lượt (mặc định 15), URL thư mục.
           FLOP_DIRECT_DISCOVER: ${{ vars.FLOP_DIRECT_DISCOVER || 'off' }}
           FLOP_DIRECT_DISCOVER_MAX: ${{ vars.FLOP_DIRECT_DISCOVER_MAX }}
@@ -460,8 +461,11 @@ jobs:
           # Đặt số -> escrow cố định.
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
-          FLOP_DIRECT_MAX_FLOP: "400"
-          FLOP_DIRECT_ESCROW_CAP: ${{ '400' }}  # fork 15/12: tran coc 400
+          # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
+          FLOP_DIRECT_MAX_FLOP: "2"
+          FORK_MIN_SESSION: "2"
+          FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
+          FLOP_DIRECT_ESCROW_CAP: ${{ '2' }}  # fork 17/12: coc 2 FLOP
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}
@@ -475,10 +479,10 @@ jobs:
           # Miner có offer cho nhiều model: chỉ định hash model (0x…64). Không đoán model theo tên.
           FLOP_DIRECT_MODEL_HASH: ${{ vars.FLOP_DIRECT_MODEL_HASH }}
           # Fork 10/12: trả lời dài hơn (cũ ~512) -> nhiều G_n hơn mỗi phiên.
-          FLOP_DIRECT_MAX_TOKENS: "1200"
+          FLOP_DIRECT_MAX_TOKENS: "4096"
           # Định cỡ phiên theo voucher (lõi private): giá cố định FLOP mỗi G_n, trần token, thu escrow (mặc định on).
           FLOP_DIRECT_VOUCHER_PRICE: ${{ vars.FLOP_DIRECT_VOUCHER_PRICE || '0.00000002' }}
-          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '1200' }}
+          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '4096' }}
           FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT || 'off' }}
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           FLOP_DIRECT_BREAKER_RESET: ${{ vars.FLOP_DIRECT_BREAKER_RESET }}

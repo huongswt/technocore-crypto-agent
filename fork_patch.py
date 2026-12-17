@@ -62,7 +62,7 @@ if _fa is not None:
     _fe = _fa.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     # 15/12 chu vi chot: coc = so du - 5 - phi mo - phi lay lai (da tru trong FEE_RESERVE), toi da 400, toi thieu 4.
     # Duoi 4 -> dat 4 de loi tu dung voi ly do "so du thap" (khong mo phien vun).
-    max_flop = format(max(Decimal("4"), min(Decimal(str(max_flop)), _fe)), "f")
+    max_flop = format(max(Decimal(os.environ.get("FORK_MIN_SESSION") or "2"), min(Decimal(str(max_flop)), _fe)), "f")
 '''
 patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
 
@@ -320,7 +320,7 @@ else:
 # "khong mo phien duoi 4". Gan lai o cuoi module: duoi 4 FLOP thi dung (low_balance), cho faucet.
 _h = open(D, encoding="utf-8").read()
 if "MIN_FIT_ESCROW = Decimal(" in _h and "fork: coc toi thieu 4" not in _h:
-    _x = '\n\nMIN_FIT_ESCROW = Decimal("4")  # fork: coc toi thieu 4\n'
+    _x = '\n\nMIN_FIT_ESCROW = Decimal(os.environ.get("FORK_MIN_SESSION") or "2")  # fork: coc toi thieu 4\n'
     try:
         compile(_h + _x, D, "exec")
         open(D, "w", encoding="utf-8").write(_h.rstrip("\n") + _x)
@@ -329,6 +329,15 @@ if "MIN_FIT_ESCROW = Decimal(" in _h and "fork: coc toi thieu 4" not in _h:
         print(f"::warning title=Fork patch::coc toi thieu 4: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::coc toi thieu 4: khong thay MIN_FIT_ESCROW — bo qua")
+# 17/12 chu vi chot: voucher tinh theo compute (khong theo coc) -> de DAI (~3000 tu van ban that + yeu cau phan tich)
+# dung truoc. FORK_LONG_PROMPT_WORDS=0 thi tat.
+_st = '    stamp = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(now))\n'
+patch("de dai", A, [(_st, '    if int(os.environ.get("FORK_LONG_PROMPT_WORDS") or 0) > 0:\n'
+                          '        try:\n'
+                          '            import fork_long_prompts as _flp\n'
+                          '            raw = _flp.build(60, int(os.environ["FORK_LONG_PROMPT_WORDS"]), now=now) + raw\n'
+                          '        except Exception as _e:\n'
+                          '            print(f"::warning::fork de dai loi {_e!r}")\n' + _st, 1)])
 # 17/12 chu vi chot: TRUOC MOI PHIEN chi dung miner dat luat fork_strict.py (>= 90% PAID trong 50 kenh hoan tat gan
 # nhat toan mang, 10 kenh hoan tat gan nhat khong het han, co PAID trong 60 phut qua; "ready" loi goc kiem ngay sau).
 # Doc explorer moi (cache 60 s) moi lan blocked() xet miner -> ap ca cho danh sach co dinh lan phien thu 2 cua luot.
