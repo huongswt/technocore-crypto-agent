@@ -487,7 +487,7 @@ jobs:
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           # Nhiều lượt trong một kênh (lõi private, LongSession của SDK): số lượt mỗi kênh, 1 = như cũ.
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '18' }}  # chu vi 18/12: 18 luot/kenh, 1024 token moi luot
+          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '15' }}  # chu vi 18/12: 15 luot/kenh, 1024 token moi luot, coc 1 FLOP
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
