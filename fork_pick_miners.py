@@ -67,12 +67,20 @@ def bad_for_us():
     return {c["miner"] for c in rows if c.get("paymentStatus") == "REFUNDED" and (now - c["openedAt"]) / 36e5 <= BAN_H}
 
 
+def model_size(entry):
+    """Ty tham so (B) tu slug "qwen/qwen3-14b" trong dong miner; khong ro -> 0."""
+    m = re.search(r"(\d+(?:\.\d+)?)b\b", (entry.split()[2:3] or [""])[0].lower())
+    return float(m.group(1)) if m else 0.0
+
+
 def main():
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
     with ThreadPoolExecutor(24) as ex:
         got = [x for x in ex.map(score, pool) if x]
-    got.sort(key=lambda x: (-x[0], -x[1]))
+    # 17/12: voucher = aggregateGn x 2e-8, Gn ~ 2 x so tham so model x token -> cung coc 2 FLOP, miner 14B cho ~3.5x
+    # voucher so voi 4B. Moi miner trong `got` da dat luat chat (>= 90% PAID) -> uu tien model LON truoc, roi ti le PAID.
+    got.sort(key=lambda x: (-model_size(x[2]), -x[0], -x[1]))
     bad = bad_for_us()
     keep = [x for x in got if x[2].split()[0] not in bad]
     if len(keep) < len(got) and keep:

@@ -16,3 +16,9 @@ def test_last_paid_picks_newest_paid():
     rows = [{"paymentStatus": "PAID", "updatedAt": 5}, {"paymentStatus": "REFUNDED", "updatedAt": 9},
             {"paymentStatus": "PAID", "openedAt": 7}]
     assert p.last_paid(rows) == 7
+
+
+def test_model_size_prefers_bigger():
+    assert p.model_size("5A https://x qwen/qwen3-14b 0x1") == 14.0
+    assert p.model_size("5A https://x qwen/qwen3-4b 0x1") == 4.0
+    assert p.model_size("5A https://x") == 0.0

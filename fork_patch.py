@@ -338,6 +338,29 @@ patch("de dai", A, [(_st, '    if int(os.environ.get("FORK_LONG_PROMPT_WORDS") o
                           '            raw = _flp.build(60, int(os.environ["FORK_LONG_PROMPT_WORDS"]), now=now) + raw\n'
                           '        except Exception as _e:\n'
                           '            print(f"::warning::fork de dai loi {_e!r}")\n' + _st, 1)])
+# 17/12 12:31: 4 phien 2 FLOP deu do 38391 Gn (= 4096 token tra loi + ~700 token de, model 4B): de 3000 chu bi CAT
+# con 4000 ky tu truoc khi gui. Noi tran ky tu cua de (FORK_PROMPT_CHARS, mac dinh 24000 ~ 3000 chu ma nguon).
+import glob as _glob
+_pc = 'int(os.environ.get("FORK_PROMPT_CHARS") or 24000)'
+_n = 0
+for _f in [D] + sorted(_glob.glob("*.mjs")):
+    try:
+        _s = open(_f, encoding="utf-8").read()
+    except OSError:
+        continue
+    _t = _s
+    if _f.endswith(".py"):
+        for _v in ("prompt_i[:4000]", "prompt[:4000]"):
+            _t = _t.replace(_v, _v.replace("4000", _pc))
+    if _t != _s:
+        try:
+            if _f.endswith(".py"):
+                compile(_t, _f, "exec")
+            open(_f, "w", encoding="utf-8").write(_t)
+            _n += _s.count("[:4000]") - _t.count("[:4000]")
+        except SyntaxError as _e:
+            print(f"::warning title=Fork patch::de khong cat: {_f} khong bien dich duoc ({_e.msg})")
+print(f"fork patch: de khong cat applied ({_n} cho)" if _n else "::warning title=Fork patch::de khong cat: khong thay [:4000] — bo qua")
 # 17/12 chu vi chot: TRUOC MOI PHIEN chi dung miner dat luat fork_strict.py (>= 90% PAID trong 50 kenh hoan tat gan
 # nhat toan mang, 10 kenh hoan tat gan nhat khong het han, co PAID trong 60 phut qua; "ready" loi goc kiem ngay sau).
 # Doc explorer moi (cache 60 s) moi lan blocked() xet miner -> ap ca cho danh sach co dinh lan phien thu 2 cua luot.
