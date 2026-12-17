@@ -462,10 +462,10 @@ jobs:
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
-          FLOP_DIRECT_MAX_FLOP: "2"
-          FORK_MIN_SESSION: "2"
+          FLOP_DIRECT_MAX_FLOP: "1"
+          FORK_MIN_SESSION: "1"
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
-          FLOP_DIRECT_ESCROW_CAP: ${{ '2' }}  # fork 17/12: coc 2 FLOP
+          FLOP_DIRECT_ESCROW_CAP: ${{ '1' }}  # fork 17/12 chu vi: coc 1 FLOP
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}

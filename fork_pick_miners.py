@@ -42,6 +42,12 @@ def score(line):
     except (requests.RequestException, ValueError): return None
     offers = (get(MB, miner=a, limit=20) or {}).get("data") or []
     if not offers: return None
+    # 17/12 chu vi: coc 1 FLOP -> bo miner ma moi offer deu doi coc toi thieu > coc cua ta (phien se bi tu choi).
+    try:
+        mins = [int((o.get("offer") or {}).get("minEscrow") or 0) / 1e18 for o in offers]
+        if mins and min(mins) > float(os.environ.get("FLOP_DIRECT_MAX_FLOP") or 1) + 1e-9: return None
+    except (TypeError, ValueError):
+        pass
     rows = fork_strict.fetch(a, get=get, budget_end=T0 + BUDGET - 10) or []
     if not rows: return None
     # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).

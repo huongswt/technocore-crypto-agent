@@ -62,7 +62,7 @@ if _fa is not None:
     _fe = _fa.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     # 15/12 chu vi chot: coc = so du - 5 - phi mo - phi lay lai (da tru trong FEE_RESERVE), toi da 400, toi thieu 4.
     # Duoi 4 -> dat 4 de loi tu dung voi ly do "so du thap" (khong mo phien vun).
-    max_flop = format(max(Decimal(os.environ.get("FORK_MIN_SESSION") or "2"), min(Decimal(str(max_flop)), _fe)), "f")
+    max_flop = format(max(Decimal(os.environ.get("FORK_MIN_SESSION") or "1"), min(Decimal(str(max_flop)), _fe)), "f")
 '''
 patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
 
@@ -320,7 +320,7 @@ else:
 # "khong mo phien duoi 4". Gan lai o cuoi module: duoi 4 FLOP thi dung (low_balance), cho faucet.
 _h = open(D, encoding="utf-8").read()
 if "MIN_FIT_ESCROW = Decimal(" in _h and "fork: coc toi thieu 4" not in _h:
-    _x = '\n\nMIN_FIT_ESCROW = Decimal(os.environ.get("FORK_MIN_SESSION") or "2")  # fork: coc toi thieu 4\n'
+    _x = '\n\nMIN_FIT_ESCROW = Decimal(os.environ.get("FORK_MIN_SESSION") or "1")  # fork: coc toi thieu 4\n'
     try:
         compile(_h + _x, D, "exec")
         open(D, "w", encoding="utf-8").write(_h.rstrip("\n") + _x)
