@@ -58,7 +58,7 @@ def build(n: int = 60, words: int = 3000, root: str = None, now: float = None) -
     ch = list(_chunks(_corpus(root), max(200, int(words))))
     if not ch:
         return []
-    off = int((now or time.time()) // 3600)
+    off = int((time.time() if now is None else now) // 3600)   # now=0 la gio hop le (truoc: `now or` coi 0 la khong co)
     out = []
     for k in range(min(n, len(ch))):
         name, a, b, text = ch[(off + k) % len(ch)]
