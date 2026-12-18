@@ -148,8 +148,8 @@ jobs:
           FORK_SDK_FEE_MULT: ${{ vars.FLOP_DIRECT_MAX_FEE_MULT }}
           # Chu vi 18/12 "lay duoc voucher ma toi uu giu FLOP": phi mo <= 22% coc 1 FLOP (~20x, ~0.22 FLOP/kenh 15 luot).
           FORK_FEE_PCT: ${{ vars.FORK_FEE_PCT || '0.22' }}
-          # Chu vi 18/12 13:40 "nang phi len 100x": vi > 50 FLOP -> phi mo <= 110% coc 1 FLOP (~100x).
-          FORK_FEE_PCT_RICH: ${{ vars.FORK_FEE_PCT_RICH || '1.10' }}
+          # Chu vi 18/12 19:40 "ha ve 20x": 9 kenh lien tiep hong o 100x (mang nghen) -> tran 20x du vi giau hay ngheo.
+          FORK_FEE_PCT_RICH: ${{ vars.FORK_FEE_PCT_RICH || '0.22' }}
           FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '50' }}
         run: python fork_fee_mode.py
       - name: Fork - faucet cap gate
