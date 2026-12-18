@@ -465,6 +465,8 @@ jobs:
           FLOP_DIRECT_MAX_FLOP: "1"
           FORK_MIN_SESSION: "1"
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
+          # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER }}
           FLOP_DIRECT_ESCROW_CAP: ${{ '1' }}  # fork 17/12 chu vi: coc 1 FLOP
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
