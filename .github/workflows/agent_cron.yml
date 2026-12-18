@@ -146,6 +146,8 @@ jobs:
         env:
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
           FORK_SDK_FEE_MULT: ${{ vars.FLOP_DIRECT_MAX_FEE_MULT }}
+          # Chu vi 18/12 "lay duoc voucher ma toi uu giu FLOP": phi mo <= 22% coc 1 FLOP (~20x, ~0.22 FLOP/kenh 15 luot).
+          FORK_FEE_PCT: ${{ vars.FORK_FEE_PCT || '0.22' }}
         run: python fork_fee_mode.py
       - name: Fork - faucet cap gate
         continue-on-error: true

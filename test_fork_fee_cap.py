@@ -32,3 +32,11 @@ def test_high_fee_blocks_all_sessions(monkeypatch, tmp_path):
     monkeypatch.setattr(f, "read_mult", lambda: Decimal(5))
     f.main()
     assert "FORK_FEE_RESERVE=1000000" not in env.read_text()
+
+
+def test_fee_pct_22_gives_20x(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1")
+    monkeypatch.setenv("FORK_FEE_PCT", "0.22")
+    import fork_fee_mode as f
+    importlib.reload(f)
+    assert 19.9 <= f.fee_cap_mult() <= 20.1

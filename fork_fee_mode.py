@@ -49,12 +49,16 @@ def escrow():
         return Decimal(2)
 
 
+def fee_pct():
+    return Decimal(os.environ.get("FORK_FEE_PCT") or "0.10")
+
+
 def fee_cap_mult():
     """He so phi toi da de phi mo kenh <= FORK_FEE_PCT (10%) tien coc. Coc lon (>= 100) -> khong gioi han o day."""
     e = escrow()
     if e >= 100:
         return None
-    return Decimal(os.environ.get("FORK_FEE_PCT") or "0.10") * e / OPEN_PER_MULT
+    return fee_pct() * e / OPEN_PER_MULT
 
 
 def hold_sessions():
@@ -105,7 +109,7 @@ def main():
             val = str(max(1, int(fee_cap)))
         why = f"he so phi {m:.1f}x -> mo qua SDK (tran {val}x, cho miner 180 s)"
         if fee_cap is not None and m > fee_cap:
-            why = f"he so phi {m:.1f}x > {fee_cap:.0f}x (phi mo > 10% coc {escrow()} FLOP) -> GIU, cho phi giam"
+            why = f"he so phi {m:.1f}x > {fee_cap:.0f}x (phi mo > {fee_pct() * 100:.0f}% coc {escrow()} FLOP) -> GIU, cho phi giam"
             # 17/12 21:41: tran SDK 9x khong du -- loi roi xuong CLI va van mo phien o 40x (mat ~1 FLOP phi). Chan
             # cung: dat phan chua rat lon -> loi thay khong du so du kha dung -> luot nay khong mo phien nao.
             hold_sessions()
