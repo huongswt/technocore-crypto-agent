@@ -1,0 +1,93 @@
+import json
+
+import fork_rank_miners as fr
+
+NOW = 1_800_000_000_000
+H = 3600 * 1000
+
+
+def rows(n, agents, paid=0, gn=100_000, age_h=1):
+    out = []
+    for i in range(n):
+        out.append({"openedAt": NOW - age_h * H - i, "agent": f"A{i % agents}",
+                    "paymentStatus": "PAID" if i < paid else "REFUNDED",
+                    "aggregateGn": str(gn) if i < paid else None, "escrow": str(10 ** 18)})
+    return out
+
+
+def fake_get(data):
+    """get() gia: data[miner] = danh sach kenh (moi, cu); phan trang 200."""
+    def get(path, **q):
+        d = data.get(q["miner"])
+        if d is None:
+            return None
+        return {"data": d[q["offset"]:q["offset"] + q["limit"]]}
+    return get
+
+
+def test_stats_and_criteria():
+    s = fr.stats(rows(1200, 1100, paid=300, gn=240_000))
+    assert s["sessions24h"] == 1200 and s["agents24h"] == 1100 and s["paid24h"] == 300
+    assert s["gnPerHour"] == 300 * 240_000 // 24
+    assert fr.qualifies(s)
+    assert not fr.qualifies(fr.stats(rows(999, 999)))                 # < 1000 phien
+    assert not fr.qualifies(fr.stats(rows(1500, 1000)))               # 67% agent khac nhau < 80%
+
+
+def test_old_channels_excluded():
+    r = rows(500, 500) + rows(800, 800, age_h=30)
+    got = fr.fetch_24h("M", NOW, get=fake_get({"M": r}))
+    assert len(got) == 500
+
+
+def test_rank_sorts_by_gn_and_caps_top(monkeypatch):
+    monkeypatch.setattr(fr, "TOP", 2)
+    data = {"M1": rows(1100, 1000, paid=10, gn=1), "M2": rows(1100, 1000, paid=10, gn=5),
+            "M3": rows(1100, 1000, paid=10, gn=3), "M4": rows(200, 200, paid=200, gn=99)}
+    cands = [(m, m.lower() + ".x", "qwen/qwen3-14b") for m in data]
+    top, ok = fr.rank(cands, NOW, get=fake_get(data))
+    assert ok and [x["address"] for x in top] == ["M2", "M3"]
+
+
+def test_pad_from_fallback_without_lowering_bar(monkeypatch):
+    monkeypatch.setattr(fr, "TOP", 3)
+    cands = [("M1", "m1", "s"), ("F1", "f1", "s"), ("F2", "f2", "s")]
+    top = [{"address": "M1", "host": "m1", "source": "explorer"}]
+    out = fr.pad(top, ["M1", "GONE", "F1", "F2"], cands)
+    assert [x["address"] for x in out] == ["M1", "F1", "F2"]
+    assert out[1]["source"] == "fallback"
+
+
+def test_explorer_down_keeps_old_list(monkeypatch, tmp_path):
+    out = tmp_path / "p.json"
+    out.write_text(json.dumps({"lastOk": 0, "miners": [{"address": "OLD", "host": "old"}]}))
+    monkeypatch.setattr(fr, "OUT", str(out))
+    monkeypatch.setattr(fr, "pool_candidates", lambda: [("M1", "m1", "qwen/qwen3-14b"), ("M2", "m2", "qwen/qwen3-14b")])
+    monkeypatch.setattr(fr, "_get", lambda *a, **k: None)
+    monkeypatch.setattr(fr, "fetch_24h", lambda m, now, get=None: None)
+    fr.main()
+    j = json.loads(out.read_text())
+    assert j["miners"][0]["address"] == "OLD" and j.get("lastFail")
+
+
+def test_due_every_4h():
+    t = 1_800_000_000
+    assert fr.due({}, t)
+    assert not fr.due({"lastOk": t}, t + 3600)
+    assert fr.due({"lastOk": t}, t + 4 * 3600)
+
+
+def test_candidates_skip_small_and_32b(tmp_path):
+    p = tmp_path / "pool.txt"
+    p.write_text("# x\nA a.x\nB b.x\nC c.x\nD d.x\n")
+    models = {"a.x": "qwen/qwen3-14b", "b.x": "qwen/qwen3-4b", "c.x": "qwen/qwen3-32b", "d.x": ""}
+    got = fr.pool_candidates(str(p), probe=lambda h: models[h])
+    assert [x[0] for x in got] == ["A"]
+
+
+def test_picker_reads_preferred_order(tmp_path):
+    import fork_pick_miners as fp
+    p = tmp_path / "pref.json"
+    p.write_text(json.dumps({"miners": [{"address": "X"}, {"address": "Y"}]}))
+    assert fp.preferred(str(p)) == {"X": 0, "Y": 1}
+    assert fp.preferred(str(tmp_path / "missing.json")) == {}

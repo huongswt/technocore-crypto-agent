@@ -1,0 +1,21 @@
+# Fork 18/12: 20 miner bo chon da chon truoc day (luot chay 18/12), dung bu khi bang xep hang thieu 20 miner dat chuan.
+5G6SaGsNyhPjoRNAHAFTDrg1xkgtsn8Nifs9cYvUrZPsCSqJ m62.flopmesh.com
+5H1SzfwDx2dnY6FmcAq5U3ENg6hE33uoVbWjXU79gsRiNdLY m21.flopmesh.com
+5GmYG1wNrumwDwgZ5SHUeehJeoEBkgA6VbuufZ9VNgMTCg1K m51.flopmesh.com
+5ECZcVAiYcnGaY3rEPtWUT6XAN3UyrXjCoEEBa6C3z5q9Xat 02.nordgpu.trade
+5DoFiXLcPeunXF7Ku7SkwQmsPSAj2K8ND4QFcYZvivkJRHXi 03.nordgpu.trade
+5FLVgRbJ67cTiGfksMNXynf5nbxmMSPUQZ75p1mnhTbYN2z1 m31.flopmesh.com
+5GcDw7J1Xv54RD6Kw5V7YAwTGjijTKKRnvxdzhznVbCxN6hB m19.flopmesh.com
+5FcTTpD8QP4AB7FzgLHubuhwoHZUU17z5W2YdYHeTvJsX3Bb m09.flopmesh.com
+5GCF2LAo9vMACkhgSCyvQfvJCwJhS4bdf1gzJnwehSv68GbR m35.flopmesh.com
+5D2NVCVZXqyuoyTvoKBF1LPru458f9veBgiuy7jBTUhJVTvm m54.flopmesh.com
+5D23D1wqkHCT97SFRp7vhhgC9exF1HFkhmJi5q8quwSBdRxc m53.flopmesh.com
+5GKwGCjrw1o4TuHgvcE76t7VfGukX1NfPh9oXJ97Jp26myG3 snipe-02.trenddddd.com
+5F1gUQmWhPB9cMiMUsFYuArNKC51yjVNNUvX8DbYyAQ6pW7G snipe-03.trenddddd.com
+5GerE9DJXhUTtbQ8o5rrq37J6QhPUA13LVDiqm5EZt7NmYWw snipe-04.trenddddd.com
+5EF4pVjyGAxeKqQNs4Ht6JqsvkRtrafpejdYvT3ozZ33U9et neuf-05.trenddddd.com
+5CRsyUfBYa3UciiGEMSSKxkNfvSHRktzwY66MefmZqxFxVDb neuf-09.trenddddd.com
+5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR m06.flopmesh.com
+5FRyMB7LNez66P1ZDinCHZqE7GsNfKj5ZeYU6otNU8HUuWMC m20.flopmesh.com
+5EeojAPLT8CkFTq66EBEuUUwtW7MDT9hFLSzx1kC6aC9Tgtp m48.flopmesh.com
+5FUGWdbHtLMqy7qo3EFq9PnM4RV4rrdbVKVTYQNthnJZfXzY m27.flop.outcrop.vc

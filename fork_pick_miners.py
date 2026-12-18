@@ -79,6 +79,16 @@ def bad_for_us():
 MIN_MODEL_B = float(os.environ.get("FORK_MIN_MODEL_B") or 14)
 
 
+def preferred(path=None):
+    """{dia chi: thu hang} tu fork_prefer_miners.json; loi / khong co -> {} (bo chon chay nhu cu)."""
+    import json
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_prefer_miners.json")
+    try:
+        return {m["address"]: i for i, m in enumerate(json.load(open(path, encoding="utf-8")).get("miners") or [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 def model_size(entry):
     """Ty tham so (B) tu slug "qwen/qwen3-14b" trong dong miner; khong ro -> 0."""
     m = re.search(r"(\d+(?:\.\d+)?)b\b", (entry.split()[2:3] or [""])[0].lower())
@@ -92,7 +102,13 @@ def main():
         got = [x for x in ex.map(score, pool) if x]
     # 17/12: voucher = aggregateGn x 2e-8, Gn ~ 2 x so tham so model x token -> cung coc 2 FLOP, miner 14B cho ~3.5x
     # voucher so voi 4B. Moi miner trong `got` da dat luat chat (>= 90% PAID) -> uu tien model LON truoc, roi ti le PAID.
-    got.sort(key=lambda x: (-model_size(x[2]), -x[0], -x[1]))
+    # 18/12 chu vi: nhom uu tien tu fork_rank_miners.py (moi 4 gio, >= 1000 phien/24h, >= 80% agent khac nhau, xep Gn/gio).
+    # Chi doi THU TU: moi miner van phai qua het kiem tra (luat PAID, cap 0, offer, ready, model) nhu cu.
+    pref = preferred()
+    got.sort(key=lambda x: (-model_size(x[2]), pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+    if pref:
+        n = sum(1 for x in got if x[2].split()[0] in pref)
+        print(f"::notice::fork pick: {n}/{len(got)} miner dat chuan nam trong nhom uu tien ({len(pref)} miner)")
     # 17/12 12:47: cung coc 2 FLOP, miner 4B chi do 38k Gn (0.00077 voucher); 14B ~3.5x. FLOP faucet chi 100/ngay ->
     # khong tieu FLOP vao model nho: chi giu miner >= FORK_MIN_MODEL_B (mac dinh 14). Khong co -> luot nay khong mo phien.
     small = [x for x in got if model_size(x[2]) < MIN_MODEL_B]

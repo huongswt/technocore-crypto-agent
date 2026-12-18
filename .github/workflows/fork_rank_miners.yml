@@ -1,0 +1,40 @@
+name: Fork - rank miners (read-only)
+
+# Fork 18/12 (chu vi): moi 4 gio xep hang miner tu explorer chinh thuc va ghi nhom uu tien fork_prefer_miners.json cho
+# bo chon. CHI DOC: khong co vi, khong ky, khong gui giao dich, khong ton FLOP. Chay moi 30 phut nhung
+# fork_rank_miners.py tu bo qua neu lan thanh cong gan nhat < 4 gio -> loi explorer thi 30 phut sau thu lai.
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-rank-miners
+  cancel-in-progress: false
+
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests
+      - name: Rank miners
+        run: python fork_rank_miners.py
+      - name: Commit preferred list if changed
+        run: |
+          if git diff --quiet -- fork_prefer_miners.json 2>/dev/null && git ls-files --error-unmatch fork_prefer_miners.json >/dev/null 2>&1; then
+            echo "khong doi"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fork_prefer_miners.json
+          git commit -m "chore: refresh fork_prefer_miners.json [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          echo "::warning::fork rank: khong day duoc danh sach (se thu lan sau)"
