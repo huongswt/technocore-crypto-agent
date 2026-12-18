@@ -542,8 +542,11 @@ jobs:
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
           FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
           FLOP_DIRECT_PREFER_MINERS: ${{ vars.FLOP_DIRECT_PREFER_MINERS }}
-          FLOP_DIRECT_SLOTS_MIN_FREE: ${{ vars.FLOP_DIRECT_SLOTS_MIN_FREE }}
-          FLOP_DIRECT_SLOT_WATCH_SEC: ${{ vars.FLOP_DIRECT_SLOT_WATCH_SEC }}
+          # Fork 18/12 21:00: giu 3 cho trong (mac dinh) -> khong thua agent khac giay cuoi, khong mat phi mo kenh oan.
+          FLOP_DIRECT_SLOTS_MIN_FREE: ${{ vars.FLOP_DIRECT_SLOTS_MIN_FREE || '3' }}
+          # Fork 18/12 21:00: canh cho trong 120 s khi moi miner tot deu kin (chi doc chain, khong ton FLOP); luot ~2 phut
+          # + 120 s van duoi nhip cron 5 phut.
+          FLOP_DIRECT_SLOT_WATCH_SEC: ${{ vars.FLOP_DIRECT_SLOT_WATCH_SEC || '120' }}
           FLOP_DIRECT_CAPFULL_PAUSE_SEC: ${{ vars.FLOP_DIRECT_CAPFULL_PAUSE_SEC }}
           # Fork 18/12 (chu vi: miner >= 50% PAID): cong 90% cua loi private TAT; fork_strict.py (fork_patch "kiem miner truoc moi phien") kiem luat 50% / <= 3 hong trong 5.
           FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE || 'off' }}
