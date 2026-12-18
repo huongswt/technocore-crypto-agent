@@ -61,3 +61,13 @@ def test_poor_or_unknown_wallet_stays_20x(monkeypatch):
         importlib.reload(f)
         monkeypatch.setattr(f, "read_balance", lambda b=bal: b)
         assert 19.9 <= f.fee_cap_mult() <= 20.1
+
+
+def test_rich_wallet_100x(monkeypatch):   # chu vi 18/12 13:40
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1")
+    monkeypatch.setenv("FORK_FEE_PCT", "0.22")
+    monkeypatch.setenv("FORK_FEE_PCT_RICH", "1.10")
+    import fork_fee_mode as f
+    importlib.reload(f)
+    monkeypatch.setattr(f, "read_balance", lambda: Decimal("113"))
+    assert 99.9 <= f.fee_cap_mult() <= 100.1
