@@ -451,8 +451,8 @@ jobs:
           # Chia số dư đầu lượt thành N phần, mỗi phiên cọc tối đa 1/N (core private; mặc định 1 = dồn hết).
           FLOP_DIRECT_SPLIT: ${{ vars.FLOP_DIRECT_SPLIT }}
           FLOP_DIRECT_MIN_SESSION_FLOP: ${{ vars.FLOP_DIRECT_MIN_SESSION_FLOP }}
-          FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX || '2048' }}
-          FLOP_DIRECT_TOKENS_MAX: ${{ vars.FLOP_DIRECT_TOKENS_MAX || '2048' }}
+          FLOP_DIRECT_TOKENS_PROBE_MAX: ${{ vars.FLOP_DIRECT_TOKENS_PROBE_MAX || '1024' }}
+          FLOP_DIRECT_TOKENS_MAX: ${{ vars.FLOP_DIRECT_TOKENS_MAX || '1024' }}
           # Tự tìm miner còn chỗ từ thư mục công khai (core): on/off, số miner thêm mỗi lượt (mặc định 15), URL thư mục.
           FLOP_DIRECT_DISCOVER: ${{ vars.FLOP_DIRECT_DISCOVER || 'off' }}
           FLOP_DIRECT_DISCOVER_MAX: ${{ vars.FLOP_DIRECT_DISCOVER_MAX }}
@@ -486,15 +486,15 @@ jobs:
           # Miner có offer cho nhiều model: chỉ định hash model (0x…64). Không đoán model theo tên.
           FLOP_DIRECT_MODEL_HASH: ${{ vars.FLOP_DIRECT_MODEL_HASH }}
           # Fork 10/12: trả lời dài hơn (cũ ~512) -> nhiều G_n hơn mỗi phiên.
-          FLOP_DIRECT_MAX_TOKENS: "2048"
+          FLOP_DIRECT_MAX_TOKENS: "1024"
           # Định cỡ phiên theo voucher (lõi private): giá cố định FLOP mỗi G_n, trần token, thu escrow (mặc định on).
           FLOP_DIRECT_VOUCHER_PRICE: ${{ vars.FLOP_DIRECT_VOUCHER_PRICE || '0.00000002' }}
-          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '2048' }}
+          FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '1024' }}
           FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT || 'off' }}
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           # Nhiều lượt trong một kênh (lõi private, LongSession của SDK): số lượt mỗi kênh, 1 = như cũ.
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '15' }}  # chu vi 18/12: 15 luot/kenh, 2048 token moi luot, coc 1 FLOP
+          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '5' }}  # chu vi 18/12 13:45: 5 luot/kenh, 1024 token moi luot, coc 1 FLOP
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
