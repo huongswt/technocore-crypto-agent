@@ -53,8 +53,9 @@ def score(line):
     # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).
     cap0 = sum(int(c.get("capGflopsPerSec") or 0) == 0 for c in rows[:100]) / len(rows[:100])
     # 18/12 "lam theo vi top": vi dung dau rai kenh tren miner flopmesh co ~50% kenh cap 0 (khong settle, coc hoan sau
-    # timeout, mat phi). Noi 30% -> 55%; cao hon nua thi miner gan nhu khong tra -> van bo.
-    if cap0 > float(os.environ.get("FORK_CAP0_MAX") or "0.55"): return None
+    # timeout, mat phi). Noi 30% -> 40%: 18/12 15:30 loi bot tu bo miner co ~42% kenh cap 0 ("114/200 ... cap 0, thu
+    # miner khac") -> chon miner tren muc do chi phi lan trong luot; giu khop voi loi.
+    if cap0 > float(os.environ.get("FORK_CAP0_MAX") or "0.40"): return None
     mh = rows[0].get("modelHash", "")
     rate, why = fork_strict.judge(rows, time.time() * 1000)
     if rate is None:
