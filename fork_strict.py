@@ -8,12 +8,18 @@ Chi dung mot miner khi DU ca 4 dieu kien:
 Xep hang theo ti le (1). Dung o fork_pick_miners.py (moi luot) va trong blocked() cua flop_direct.py (fork_patch,
 "kiem miner truoc moi phien"). Khong doc duoc explorer -> KHONG dung miner (khong doan).
 """
+import os
 import time
 
 import requests
 
 EXP = "https://testnet.flopscan.io/api"
-WINDOW, MIN_RATE, CLEAN, FRESH_SEC = 50, 0.90, 10, 3600
+WINDOW, FRESH_SEC = 50, 3600
+# 18/12 chu vi "lam theo vi top": vi dung dau (5EMZ6uk4) rai 17 kenh/ngay tren 16 miner 14B, chap nhan ~50% kenh hong
+# (coc hoan lai, chi mat phi). Noi luat: >= 50% PAID, toi da 3 kenh hong trong 5 kenh hoan tat gan nhat.
+MIN_RATE = float(os.environ.get("FORK_STRICT_MIN_RATE") or "0.50")
+CLEAN = int(os.environ.get("FORK_STRICT_CLEAN") or "5")
+MAX_BAD = int(os.environ.get("FORK_STRICT_MAX_BAD") or "3")
 MAX_PAGES, CACHE_SEC = 6, 60
 _cache = {}
 
@@ -44,8 +50,8 @@ def judge(rows, now_ms):
     if rate < MIN_RATE:
         return None, f"PAID {rate:.0%} < {MIN_RATE:.0%} trong {WINDOW} kenh hoan tat gan nhat"
     bad = sum(not _paid(r) for r in last[:CLEAN])
-    if bad:
-        return None, f"{bad} kenh het han trong {CLEAN} kenh hoan tat gan nhat"
+    if bad > MAX_BAD:
+        return None, f"{bad} kenh het han trong {CLEAN} kenh hoan tat gan nhat (toi da {MAX_BAD})"
     if not any(_paid(r) and now_ms - (_ms(r, "updatedAt") or _ms(r, "openedAt")) <= FRESH_SEC * 1000 for r in rows):
         return None, f"khong co kenh PAID trong {FRESH_SEC // 60} phut qua"
     return rate, ""

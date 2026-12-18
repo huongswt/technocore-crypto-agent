@@ -40,3 +40,24 @@ def test_fee_pct_22_gives_20x(monkeypatch):
     import fork_fee_mode as f
     importlib.reload(f)
     assert 19.9 <= f.fee_cap_mult() <= 20.1
+
+
+def test_rich_wallet_gets_50x(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1")
+    monkeypatch.setenv("FORK_FEE_PCT", "0.22")
+    monkeypatch.setenv("FORK_FEE_PCT_RICH", "0.55")
+    import fork_fee_mode as f
+    importlib.reload(f)
+    monkeypatch.setattr(f, "read_balance", lambda: Decimal("113"))
+    assert 49.9 <= f.fee_cap_mult() <= 50.1
+
+
+def test_poor_or_unknown_wallet_stays_20x(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1")
+    monkeypatch.setenv("FORK_FEE_PCT", "0.22")
+    monkeypatch.setenv("FORK_FEE_PCT_RICH", "0.55")
+    import fork_fee_mode as f
+    for bal in (Decimal("40"), None):
+        importlib.reload(f)
+        monkeypatch.setattr(f, "read_balance", lambda b=bal: b)
+        assert 19.9 <= f.fee_cap_mult() <= 20.1

@@ -52,7 +52,9 @@ def score(line):
     if not rows: return None
     # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).
     cap0 = sum(int(c.get("capGflopsPerSec") or 0) == 0 for c in rows[:100]) / len(rows[:100])
-    if cap0 > 0.30: return None
+    # 18/12 "lam theo vi top": vi dung dau rai kenh tren miner flopmesh co ~50% kenh cap 0 (khong settle, coc hoan sau
+    # timeout, mat phi). Noi 30% -> 55%; cao hon nua thi miner gan nhu khong tra -> van bo.
+    if cap0 > float(os.environ.get("FORK_CAP0_MAX") or "0.55"): return None
     mh = rows[0].get("modelHash", "")
     rate, why = fork_strict.judge(rows, time.time() * 1000)
     if rate is None:
@@ -103,7 +105,7 @@ def main():
         got = keep
     for s, _, e in got: print(f"[fork pick] {s:.2f} {e.split()[1]}")
     if not got:
-        print("::warning::fork pick: khong miner nao dat luat 90%/50 kenh, 10 kenh sach, PAID trong 60 phut, ready -- "
+        print("::warning::fork pick: khong miner nao dat luat (PAID >= 50%/50 kenh, <= 3 hong/5 kenh, PAID trong 60 phut, ready) -- "
               "luot nay khong mo phien (loi bot chan danh sach co dinh)"); return
     print("::notice::fork pick: " + ", ".join(f"{e.split()[1][8:]} {s:.0%}" for s, _, e in got[:TOP]))
     out = os.environ.get("GITHUB_OUTPUT")

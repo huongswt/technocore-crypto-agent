@@ -30,10 +30,15 @@ def test_needs_50_completed():
     assert fs.judge(rows, NOW)[0] is None
 
 
-def test_rate_below_90_rejected():
-    rows = good(44) + [ch("REFUNDED", age_min=500 + i) for i in range(6)]   # 44/50 = 88%
+def test_rate_below_50_rejected():
+    rows = good(24) + [ch("REFUNDED", age_min=500 + i) for i in range(26)]   # 24/50 = 48%
     rate, why = fs.judge(rows, NOW)
-    assert rate is None and "88%" in why
+    assert rate is None and "48%" in why
+
+
+def test_rate_60_with_old_failures_passes():   # 18/12: luat noi theo vi top
+    rows = good(30) + [ch("REFUNDED", age_min=500 + i) for i in range(20)]
+    assert fs.judge(rows, NOW)[0] == 0.6
 
 
 def test_exactly_90_with_old_failures_passes():
@@ -41,9 +46,11 @@ def test_exactly_90_with_old_failures_passes():
     assert fs.judge(rows, NOW)[0] == 0.9
 
 
-def test_timeout_in_last_10_rejected():
-    rows = good(49)
-    rows.insert(3, ch("REFUNDED", age_min=33))
+def test_three_recent_failures_allowed_four_rejected():
+    rows = good(48)
+    rows += [ch("REFUNDED", age_min=29.1), ch("REFUNDED", age_min=29.2), ch("REFUNDED", age_min=29.25)]   # 3 kenh hong moi nhat
+    assert fs.judge(rows, NOW)[0] is not None
+    rows.append(ch("REFUNDED", age_min=29.3))   # kenh hong thu 4 trong 5 kenh gan nhat
     rate, why = fs.judge(rows, NOW)
     assert rate is None and "het han" in why
 

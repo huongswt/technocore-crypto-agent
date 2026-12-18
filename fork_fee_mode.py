@@ -49,8 +49,48 @@ def escrow():
         return Decimal(2)
 
 
+WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
+RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "50")
+
+
+def read_balance():
+    """So du kha dung (free - frozen) qua RPC HTTPS; loi -> None."""
+    import hashlib
+    try:
+        import flop_gateway
+        pk = flop_gateway.account_pubkey(WALLET)
+    except Exception:
+        return None
+    if pk is None:
+        return None
+    key = ("0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9"
+           + hashlib.blake2b(pk, digest_size=16).hexdigest() + pk.hex())
+    for u in RPCS:
+        try:
+            r = requests.post(u, json={"jsonrpc": "2.0", "id": 1, "method": "state_getStorage", "params": [key]}, timeout=15)
+            b = bytes.fromhex(str(r.json()["result"] or "")[2:])
+            if len(b) >= 64:
+                free, frozen = int.from_bytes(b[16:32], "little"), int.from_bytes(b[48:64], "little")
+                return Decimal(max(0, free - frozen)) / Decimal(10) ** 18
+        except Exception:
+            continue
+    return None
+
+
+_BAL = []
+
+
 def fee_pct():
-    return Decimal(os.environ.get("FORK_FEE_PCT") or "0.10")
+    """18/12 chu vi "nang tran phi de toi uu voucher": vi > RICH_FLOP (50) -> phi mo <= FORK_FEE_PCT_RICH (55% coc 1 FLOP
+    ~ 50x); vi it hon / khong doc duoc so du -> FORK_FEE_PCT (22% ~ 20x) de vi khong can vi phi."""
+    low = Decimal(os.environ.get("FORK_FEE_PCT") or "0.10")
+    rich = os.environ.get("FORK_FEE_PCT_RICH")
+    if not rich:
+        return low
+    if not _BAL:
+        _BAL.append(read_balance())
+    b = _BAL[0]
+    return max(low, Decimal(rich)) if (b is not None and b > RICH_FLOP) else low
 
 
 def fee_cap_mult():
