@@ -101,6 +101,44 @@ def fee_cap_mult():
     return fee_pct() * e / OPEN_PER_MULT
 
 
+BREAK_N = int(os.environ.get("FORK_BREAK_N") or "4")            # so kenh hong lien tiep de ngat
+BREAK_WINDOW_H = float(os.environ.get("FORK_BREAK_WINDOW_H") or "3")
+BREAK_PAUSE_MIN = float(os.environ.get("FORK_BREAK_PAUSE_MIN") or "60")
+STUCK_MIN = 25   # kenh LOCKED qua 25 phut ma chua PAID -> coi la hong (kenh tot settle trong ~20 phut)
+
+
+def breaker(rows, now_ms):
+    """18/12 17:30: 8 kenh 1 FLOP lien tiep hong luc mang nghen (phi 100x, miner bao 'hang cho vLLM qua han', settle
+    khong kip) -> mat ~18 FLOP, 0 voucher. Cau dao: BREAK_N kenh gan nhat (trong BREAK_WINDOW_H gio) deu hong va
+    khong kenh nao PAID -> tam dung mo kenh toi BREAK_PAUSE_MIN phut sau kenh moi nhat. Tra ve ly do hoac ''."""
+    rows = sorted((r for r in rows or [] if isinstance(r, dict) and r.get("openedAt")), key=lambda r: -int(r["openedAt"]))
+    recent = [r for r in rows if now_ms - int(r["openedAt"]) <= BREAK_WINDOW_H * 3600e3]
+    if any(str(r.get("paymentStatus")).upper() == "PAID" for r in recent):
+        return ""
+    def bad(r):
+        st = str(r.get("paymentStatus")).upper()
+        return st == "REFUNDED" or (st == "LOCKED" and now_ms - int(r["openedAt"]) > STUCK_MIN * 60e3)
+    last = recent[:BREAK_N]
+    if len(last) < BREAK_N or not all(bad(r) for r in last):
+        return ""
+    until = int(last[0]["openedAt"]) + BREAK_PAUSE_MIN * 60e3
+    if now_ms >= until:
+        return ""
+    return f"{BREAK_N} kenh gan nhat deu hong, 0 kenh PAID trong {BREAK_WINDOW_H:g}h -> tam dung mo kenh {round((until - now_ms) / 60e3)} phut"
+
+
+def breaker_check():
+    """Doc kenh cua vi tren explorer; loi -> khong ngat (giu hanh vi cu)."""
+    import time as _t
+    try:
+        r = requests.get("https://testnet.flopscan.io/api/compute-channels", params={"agent": WALLET, "limit": 12},
+                         headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        rows = r.json().get("data") or []
+    except Exception:
+        return ""
+    return breaker(rows, _t.time() * 1000)
+
+
 def hold_sessions():
     out = os.environ.get("GITHUB_ENV")
     if out:
@@ -155,6 +193,13 @@ def main():
             hold_sessions()
     else:
         val, why = "", f"he so phi {m:.1f}x <= {CLI_LIMIT}x -> mo bang CLI"
+    try:
+        brk = breaker_check()
+    except Exception:
+        brk = ""
+    if brk:
+        why += f"; CAU DAO: {brk}"
+        hold_sessions()
     print(f"::notice::fork fee mode: {why}")
     write(val)
 
