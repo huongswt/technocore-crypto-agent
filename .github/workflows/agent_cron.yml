@@ -100,6 +100,16 @@ jobs:
           restore-keys: |
             technocore-state-
 
+      # Danh sách miner TỰ ĐỘNG (workflow miner-autolist, mỗi ngày). Chỉ dùng khi FLOP_DIRECT_AUTO_MINERS=on; thiếu cache
+      # -> agent chạy với FLOP_DIRECT_MINERS như cũ.
+      - name: Restore miner autolist
+        if: vars.FLOP_DIRECT_AUTO_MINERS == 'on'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0 (pinned, Node 24)
+        with:
+          path: miner_autolist.json
+          key: miner-autolist-none-${{ github.run_id }}
+          restore-keys: miner-autolist-
+
       # Tự kiểm KÊNH CẢNH BÁO — chạy MỌI run. Vì sao cần: hai bước alert bên dưới chỉ chạy
       # `if: failure()`, nên một secret thiếu/sai nằm im cho tới ĐÚNG lúc cần nó nhất (thực tế
       # đã im suốt 200 run vì thiếu TELEGRAM_CHAT_ID). Gọi getMe — API chỉ ĐỌC, không gửi tin,
@@ -551,6 +561,8 @@ jobs:
           # Fork 18/12 21:00: canh cho trong 120 s khi moi miner tot deu kin (chi doc chain, khong ton FLOP); luot ~2 phut
           # + 120 s van duoi nhip cron 5 phut.
           FLOP_DIRECT_SLOT_WATCH_SEC: ${{ vars.FLOP_DIRECT_SLOT_WATCH_SEC || '120' }}
+          FLOP_DIRECT_AUTO_MINERS: ${{ vars.FLOP_DIRECT_AUTO_MINERS }}
+          FLOP_DIRECT_AUTO_TOTAL: ${{ vars.FLOP_DIRECT_AUTO_TOTAL }}
           FLOP_DIRECT_CAPFULL_PAUSE_SEC: ${{ vars.FLOP_DIRECT_CAPFULL_PAUSE_SEC }}
           # Fork 18/12 (chu vi: miner >= 50% PAID): cong 90% cua loi private TAT; fork_strict.py (fork_patch "kiem miner truoc moi phien") kiem luat 50% / <= 3 hong trong 5.
           FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE || 'off' }}
