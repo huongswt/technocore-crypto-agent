@@ -511,6 +511,7 @@ jobs:
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
+          FLOP_DIRECT_LONG_ONE_TURN: ${{ vars.FLOP_DIRECT_LONG_ONE_TURN }}
           FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS }}
           FLOP_DIRECT_BREAKER_RESET: ${{ vars.FLOP_DIRECT_BREAKER_RESET }}
           # Fork 11/12: faucet cap toi 1000 FLOP/24h theo so da chi -> nang tran ngay (goc 25), khong rai deu.
