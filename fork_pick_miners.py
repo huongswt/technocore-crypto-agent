@@ -61,7 +61,12 @@ def score(line):
     if rate is None:
         print(f"[fork pick] bo {host}: {why}"); return None
     if not re.fullmatch(r"0x[0-9a-f]{64}", mh): return None
+    if fork_strict.top_tier(rows, time.time() * 1000):
+        TOP_TIER.add(a)
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
+
+
+TOP_TIER = set()   # 19/12: miner dat bac chat (>= 85%, 0 het han / 10 kenh, PAID trong 60 phut)
 
 
 def last_paid(rows):
@@ -120,10 +125,17 @@ def main():
     if len(keep) < len(got) and keep:
         print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
         got = keep
+    # 19/12 chu vi: chi dung bac chat neu co; khong co -> ha xuong bac san (>= 80%, <= 1 het han, PAID trong 120 phut).
+    top = [x for x in got if x[2].split()[0] in TOP_TIER]
+    if top:
+        print(f"::notice::fork pick: {len(top)} miner dat bac chat (>= {fork_strict.TOP_RATE:.0%}, 0 het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.TOP_FRESH_SEC // 60} phut)")
+        got = top
+    elif got:
+        print(f"::notice::fork pick: khong miner nao dat bac chat -> ha xuong bac san (>= {fork_strict.MIN_RATE:.0%}, <= {fork_strict.MAX_BAD} het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.FRESH_SEC // 60} phut)")
     for s, _, e in got: print(f"[fork pick] {s:.2f} {e.split()[1]}")
     if not got:
-        print("::warning::fork pick: khong miner nao dat luat (PAID >= 50%/50 kenh, <= 3 hong/5 kenh, PAID trong 60 phut, ready) -- "
-              "luot nay khong mo phien (loi bot chan danh sach co dinh)"); return
+        print(f"::warning::fork pick: khong miner nao dat ca bac san (>= {fork_strict.MIN_RATE:.0%}/50 kenh, <= {fork_strict.MAX_BAD} het han/"
+              f"{fork_strict.CLEAN} kenh, PAID trong {fork_strict.FRESH_SEC // 60} phut, ready) -- luot nay khong mo phien, 5 phut sau quet lai"); return
     print("::notice::fork pick: " + ", ".join(f"{e.split()[1][8:]} {s:.0%}" for s, _, e in got[:TOP]))
     out = os.environ.get("GITHUB_OUTPUT")
     if out:

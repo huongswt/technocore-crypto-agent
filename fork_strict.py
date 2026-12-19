@@ -14,12 +14,19 @@ import time
 import requests
 
 EXP = "https://testnet.flopscan.io/api"
-WINDOW, FRESH_SEC = 50, 3600
-# 18/12 chu vi "lam theo vi top": vi dung dau (5EMZ6uk4) rai 17 kenh/ngay tren 16 miner 14B, chap nhan ~50% kenh hong
-# (coc hoan lai, chi mat phi). Noi luat: >= 50% PAID, toi da 3 kenh hong trong 5 kenh hoan tat gan nhat.
-MIN_RATE = float(os.environ.get("FORK_STRICT_MIN_RATE") or "0.50")
-CLEAN = int(os.environ.get("FORK_STRICT_CLEAN") or "5")
-MAX_BAD = int(os.environ.get("FORK_STRICT_MAX_BAD") or "3")
+WINDOW = 50
+# 19/12 chu vi (luat moi, thay luat 50% cua 18/12): hai bac.
+#  - Bac SAN (dung ca o kiem truoc moi phien trong loi bot): >= 80% PAID / 50 kenh hoan tat, <= 1 het han trong 10 kenh
+#    hoan tat gan nhat, co PAID trong 120 phut.
+#  - Bac CHAT (bo chon uu tien): >= 85% PAID, 0 het han trong 10 kenh gan nhat, co PAID trong 60 phut.
+#  Bo chon chi ha xuong bac san khi khong miner nao dat bac chat; khong ai dat bac san -> khong mo phien (khong mo bua).
+MIN_RATE = float(os.environ.get("FORK_STRICT_MIN_RATE") or "0.80")
+CLEAN = int(os.environ.get("FORK_STRICT_CLEAN") or "10")
+MAX_BAD = int(os.environ.get("FORK_STRICT_MAX_BAD") or "1")
+FRESH_SEC = int(float(os.environ.get("FORK_STRICT_FRESH_MIN") or "120") * 60)
+TOP_RATE = float(os.environ.get("FORK_STRICT_TOP_RATE") or "0.85")
+TOP_MAX_BAD = int(os.environ.get("FORK_STRICT_TOP_MAX_BAD") or "0")
+TOP_FRESH_SEC = int(float(os.environ.get("FORK_STRICT_TOP_FRESH_MIN") or "60") * 60)
 MAX_PAGES, CACHE_SEC = 6, 60
 _cache = {}
 
@@ -39,22 +46,31 @@ def _ms(r, k):
         return 0
 
 
-def judge(rows, now_ms):
-    """(ti le PAID tren 50 kenh hoan tat gan nhat, '') neu dat ca dieu kien 1-3, nguoc lai (None, ly do)."""
+def judge(rows, now_ms, min_rate=None, max_bad=None, fresh_sec=None):
+    """(ti le PAID tren 50 kenh hoan tat gan nhat, '') neu dat ca dieu kien 1-3, nguoc lai (None, ly do).
+    Mac dinh = bac san; truyen min_rate/max_bad/fresh_sec de cham bac chat."""
+    MIN_RATE_ = MIN_RATE if min_rate is None else min_rate
+    MAX_BAD_ = MAX_BAD if max_bad is None else max_bad
+    FRESH_ = FRESH_SEC if fresh_sec is None else fresh_sec
     rows = [r for r in rows or [] if isinstance(r, dict)]
     done = sorted((r for r in rows if _completed(r)), key=lambda r: -_ms(r, "openedAt"))
     if len(done) < WINDOW:
         return None, f"moi co {len(done)}/{WINDOW} kenh hoan tat"
     last = done[:WINDOW]
     rate = sum(_paid(r) for r in last) / WINDOW
-    if rate < MIN_RATE:
-        return None, f"PAID {rate:.0%} < {MIN_RATE:.0%} trong {WINDOW} kenh hoan tat gan nhat"
+    if rate < MIN_RATE_:
+        return None, f"PAID {rate:.0%} < {MIN_RATE_:.0%} trong {WINDOW} kenh hoan tat gan nhat"
     bad = sum(not _paid(r) for r in last[:CLEAN])
-    if bad > MAX_BAD:
-        return None, f"{bad} kenh het han trong {CLEAN} kenh hoan tat gan nhat (toi da {MAX_BAD})"
-    if not any(_paid(r) and now_ms - (_ms(r, "updatedAt") or _ms(r, "openedAt")) <= FRESH_SEC * 1000 for r in rows):
-        return None, f"khong co kenh PAID trong {FRESH_SEC // 60} phut qua"
+    if bad > MAX_BAD_:
+        return None, f"{bad} kenh het han trong {CLEAN} kenh hoan tat gan nhat (toi da {MAX_BAD_})"
+    if not any(_paid(r) and now_ms - (_ms(r, "updatedAt") or _ms(r, "openedAt")) <= FRESH_ * 1000 for r in rows):
+        return None, f"khong co kenh PAID trong {FRESH_ // 60} phut qua"
     return rate, ""
+
+
+def top_tier(rows, now_ms):
+    """True neu miner dat bac CHAT (>= 85%, 0 het han / 10 kenh, PAID trong 60 phut)."""
+    return judge(rows, now_ms, TOP_RATE, TOP_MAX_BAD, TOP_FRESH_SEC)[0] is not None
 
 
 def fetch(miner, get=None, budget_end=None):

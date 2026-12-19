@@ -36,9 +36,11 @@ def test_rate_below_50_rejected():
     assert rate is None and "48%" in why
 
 
-def test_rate_60_with_old_failures_passes():   # 18/12: luat noi theo vi top
-    rows = good(30) + [ch("REFUNDED", age_min=500 + i) for i in range(20)]
-    assert fs.judge(rows, NOW)[0] == 0.6
+def test_rate_79_rejected_80_passes():   # 19/12: bac san 80%
+    rows = good(40) + [ch("REFUNDED", age_min=500 + i) for i in range(10)]
+    assert fs.judge(rows, NOW)[0] == 0.8
+    rows = good(39) + [ch("REFUNDED", age_min=500 + i) for i in range(11)]
+    assert fs.judge(rows, NOW)[0] is None
 
 
 def test_exactly_90_with_old_failures_passes():
@@ -46,13 +48,20 @@ def test_exactly_90_with_old_failures_passes():
     assert fs.judge(rows, NOW)[0] == 0.9
 
 
-def test_three_recent_failures_allowed_four_rejected():
-    rows = good(48)
-    rows += [ch("REFUNDED", age_min=29.1), ch("REFUNDED", age_min=29.2), ch("REFUNDED", age_min=29.25)]   # 3 kenh hong moi nhat
+def test_one_recent_failure_allowed_two_rejected():   # 19/12: <= 1 het han trong 10 kenh gan nhat
+    rows = good(49) + [ch("REFUNDED", age_min=29.1)]
     assert fs.judge(rows, NOW)[0] is not None
-    rows.append(ch("REFUNDED", age_min=29.3))   # kenh hong thu 4 trong 5 kenh gan nhat
+    rows.append(ch("REFUNDED", age_min=29.2))
     rate, why = fs.judge(rows, NOW)
     assert rate is None and "het han" in why
+
+
+def test_top_tier_needs_85_zero_fail_and_60_min():
+    assert fs.top_tier(good(50), NOW)
+    assert not fs.top_tier(good(49) + [ch("REFUNDED", age_min=29.1)], NOW)                      # 1 het han gan day
+    assert not fs.top_tier(good(42) + [ch("REFUNDED", age_min=500 + i) for i in range(8)], NOW)  # 84%
+    old = [ch("PAID", age_min=200 + i, settled_min=90 + i) for i in range(50)]                  # PAID 90 phut truoc
+    assert not fs.top_tier(old, NOW) and fs.judge(old, NOW)[0] == 1.0                            # chi dat bac san
 
 
 def test_failures_beyond_window_ignored():
@@ -65,10 +74,10 @@ def test_open_channels_do_not_count():
     assert fs.judge(rows, NOW)[0] == 1.0
 
 
-def test_no_paid_in_last_hour_rejected():
-    rows = [ch("PAID", age_min=200 + i, settled_min=70 + i) for i in range(50)]
+def test_no_paid_in_last_2h_rejected():
+    rows = [ch("PAID", age_min=200 + i, settled_min=130 + i) for i in range(50)]
     rate, why = fs.judge(rows, NOW)
-    assert rate is None and "60 phut" in why
+    assert rate is None and "120 phut" in why
 
 
 def test_fetch_pages_until_50_completed():
