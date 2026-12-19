@@ -377,5 +377,21 @@ _kn = _k + ('        try:\n'
             '                log(f"[direct] fork strict: bo miner {m[\'miner\'][:8]}… — {_fw}")\n'
             '            return "fork_strict"\n')
 _b = '    def blocked(m):\n'
-patch("kiem miner truoc moi phien", D, [(_k, _kn, 1), (_b, '    _fks_logged = set()\n\n' + _b, 1)])
+# 20/12: tu 19/12 ~17Z loi private khong con dong "wait_until -> backoff" ngay trong blocked() -> bien the 2 chen
+# phep kiem ngay dau than ham (truoc docstring: docstring thanh bieu thuc thuong, van hop le).
+_kb = _b + ('        try:\n'
+            '            import fork_strict as _fks\n'
+            '            _fw = _fks.reason(m["miner"])\n'
+            '        except Exception as _fe:\n'
+            '            _fw = f"loi kiem ({type(_fe).__name__})"\n'
+            '        if _fw:\n'
+            '            if m["miner"] not in _fks_logged:\n'
+            '                _fks_logged.add(m["miner"])\n'
+            '                try:\n'
+            '                    log(f"[direct] fork strict: bo miner {m[\'miner\'][:8]}… — {_fw}")\n'
+            '                except Exception:\n'
+            '                    pass\n'
+            '            return "fork_strict"\n')
+patch("kiem miner truoc moi phien", D, [(_k, _kn, 1), (_b, '    _fks_logged = set()\n\n' + _b, 1)],
+      [(_b, '    _fks_logged = set()\n\n' + _kb, 1)])
 sys.exit(0)
