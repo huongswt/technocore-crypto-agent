@@ -150,8 +150,8 @@ jobs:
         id: pick
         continue-on-error: true
         env:
-          # Chu vi 19/12: nhan miner doi coc toi thieu toi 1.5 FLOP (nhom antju top 20)
-          FLOP_DIRECT_MAX_FLOP: "1.5"
+          # Chu vi 19/12 18:40: coc theo muc miner doi (offer), FLOP_DIRECT_MAX_FLOP chi la tran an toan
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}
         run: python fork_pick_miners.py
       - name: Fork - CLI or SDK by fee
         id: feemode
@@ -480,12 +480,12 @@ jobs:
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
-          FLOP_DIRECT_MAX_FLOP: "1.5"  # chu vi 19/12: coc 1 FLOP; miner doi toi thieu cao hon -> dung muc do, toi da 1.5
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}  # chu vi 19/12 18:40: coc = muc miner doi (offer); day chi la tran an toan
           FORK_MIN_SESSION: "1"
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
           # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
           FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
-          FLOP_DIRECT_ESCROW_CAP: ${{ '1.5' }}  # fork 19/12 chu vi: coc 1, toi da 1.5 khi miner doi
+          FLOP_DIRECT_ESCROW_CAP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}  # fork 19/12 18:40: coc theo offer, tran an toan
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}
@@ -556,6 +556,8 @@ jobs:
           FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
           # Chu vi 19/12: uu tien mo phien voi top 20 (fork_rank_miners) da qua moi kiem tra; bien repo (neu dat) van thang
           FLOP_DIRECT_PREFER_MINERS: ${{ vars.FLOP_DIRECT_PREFER_MINERS || steps.pick.outputs.prefer }}
+          # 19/12: FLOPScan loi ca 12 lan -> miner bo chon da xac minh qua nguon du phong (kiem truoc moi phien cho qua)
+          FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}
           # Chu vi 18/12 22:40: chi can 1 cho trong la thu miner (gianh cho nhanh); thua giay cuoi mat phi mo ~0.11 FLOP o tran 10x.
           FLOP_DIRECT_SLOTS_MIN_FREE: ${{ vars.FLOP_DIRECT_SLOTS_MIN_FREE || '1' }}
           # Fork 18/12 21:00: canh cho trong 120 s khi moi miner tot deu kin (chi doc chain, khong ton FLOP); luot ~2 phut

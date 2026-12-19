@@ -1,0 +1,103 @@
+import json
+
+import pytest
+import requests
+
+import fork_pick_miners as fp
+import fork_strict as fs
+
+GOOD = "5Da2G4RfWwodXzgTrNQZcPBfxYfvmrv9dXTeD7nLj9vW7iKp"
+H14 = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
+
+
+class R:
+    def __init__(self, code=200, body=None):
+        self.status_code, self.ok, self._b = code, code < 400, body
+
+    def json(self):
+        if isinstance(self._b, Exception):
+            raise self._b
+        return self._b
+
+
+@pytest.fixture(autouse=True)
+def reset():
+    fs.STATS.update(tries=0, waited=0.0, ok=None, errors=[])
+    fs._UP.clear()
+
+
+def test_retry_12_times_10s_timeout_5s_gap_then_none():
+    calls, sleeps = [], []
+
+    def req(url, params=None, timeout=None):
+        calls.append(timeout)
+        raise requests.Timeout()
+    assert fs.get_retry("u", req=req, sleep=sleeps.append, log=lambda m: None) is None
+    assert calls == [10] * 12 and sleeps == [5] * 11
+    assert fs.STATS["tries"] == 12 and fs.STATS["ok"] is False and fs.STATS["errors"][0] == "timeout 10 s"
+
+
+def test_retry_stops_on_first_valid_and_skips_bad_data():
+    seq = [R(503), R(200, {"x": 1}), R(200, ValueError("bad json")), R(200, {"data": []}), R(200, {"data": [1]})]
+
+    def req(url, params=None, timeout=None):
+        return seq.pop(0)
+    sleeps = []
+    assert fs.get_retry("u", req=req, sleep=sleeps.append, log=lambda m: None) == {"data": []}
+    assert fs.STATS["tries"] == 4 and len(sleeps) == 3
+    assert fs.STATS["errors"] == ["HTTP 503", "du lieu khong hop le", "ValueError"]
+
+
+def test_reason_allows_fallback_verified_miner_only(monkeypatch):
+    fs._cache.clear()
+    monkeypatch.setenv("FORK_STRICT_FALLBACK_OK", f"{GOOD}, ")
+    assert fs.reason(GOOD, get=lambda url, **q: None) == ""
+    assert fs.reason("5OTHER", get=lambda url, **q: None) == "khong doc duoc explorer"
+
+
+def snap(age_h=1, **m):
+    row = {"address": GOOD, "host": "antju5.5-am.fr", "source": "explorer", "gnPerHour": 9}
+    row.update(m)
+    return {"lastOk": 1_000_000 - age_h * 3600, "miners": [row]}
+
+
+POOL = [f"{GOOD} antju5.5-am.fr"]
+
+
+def test_fallback_picks_verified_miner():
+    got = fp.fallback_pick(POOL, snap=snap(), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000)
+    assert [e for _, _, e in got] == [f"{GOOD} https://antju5.5-am.fr qwen/qwen3-14b {H14}"]
+
+
+def test_fallback_refuses_stale_history_or_failed_live_check():
+    assert fp.fallback_pick(POOL, snap=snap(age_h=7), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000) == []
+    assert fp.fallback_pick(POOL, snap=snap(), mesh={}, live_fn=lambda a, h: None, now=1_000_000) == []        # offer/endpoint
+    assert fp.fallback_pick(POOL, snap=snap(), mesh={}, live_fn=lambda a, h: "qwen/qwen3-4b", now=1_000_000) == []
+    assert fp.fallback_pick(POOL, snap=snap(source="fallback"), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000) == []
+
+
+def test_fallback_uses_flopmesh_state_and_model_match():
+    mesh = {GOOD: {"endpoint": "https://antju5.5-am.fr", "model": "qwen/qwen3-14b", "ready": True, "slots": 0, "latency": 5, "minEscrow": 1}}
+    live = lambda a, h: "qwen/qwen3-14b"
+    assert fp.fallback_pick(POOL, snap=snap(), mesh=mesh, live_fn=live, now=1_000_000) == []                  # het cho
+    mesh[GOOD]["slots"], mesh[GOOD]["model"] = 2, "qwen/qwen3-8b"
+    assert fp.fallback_pick(POOL, snap=snap(), mesh=mesh, live_fn=live, now=1_000_000) == []                  # model lech
+    mesh[GOOD]["model"] = "qwen/qwen3-14b"
+    assert len(fp.fallback_pick(POOL, snap=snap(), mesh=mesh, live_fn=live, now=1_000_000)) == 1
+
+
+def test_norm_ss58_and_flopmesh_parse():
+    assert fp.norm_ss58(f" {GOOD} ") == GOOD and fp.norm_ss58("0xabc") == ""
+    body = {"data": [{"miner": GOOD, "endpoint": "https://m30.flopmesh.com/", "model": "Qwen/Qwen3-14B", "ready": True,
+                      "capacity_free_slots": 3, "latencyMs": 800, "minEscrowFlop": "0.85"},
+                     {"miner": "bad", "endpoint": "https://x"}, {"miner": GOOD[:-1] + "Z", "endpoint": "http://x"}]}
+    got = fp.flopmesh_miners(get_json=lambda u: body)
+    assert list(got) == [GOOD] and got[GOOD]["endpoint"] == "https://m30.flopmesh.com" and got[GOOD]["model"] == "qwen/qwen3-14b"
+    assert fp.flopmesh_miners(get_json=lambda u: (_ for _ in ()).throw(ValueError())) == {}
+
+
+def test_workflow_escrow_follows_offer_with_safety_ceiling():
+    wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
+    assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}" in wf
+    assert wf.count("vars.FORK_ESCROW_SAFETY_MAX || '10'") == 3
+    assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf

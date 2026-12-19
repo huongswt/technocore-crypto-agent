@@ -91,15 +91,80 @@ def fetch(miner, get=None, budget_end=None):
 
 
 def _get(url, **q):
+    """Doc tung miner (nhe): 3 lan x 10 s. Kiem suc khoe FLOPScan dung get_retry() (12 lan) -- xem explorer_up()."""
     for _ in range(3):
         try:
-            r = requests.get(url, params=q, timeout=15)
+            r = requests.get(url, params=q, timeout=TRY_TIMEOUT)
             if r.ok:
-                return r.json()
+                j = r.json()
+                if valid(j):
+                    return j
         except (requests.RequestException, ValueError):
             pass
         time.sleep(1)
     return None
+
+
+# 19/12 chu vi: truoc moi lan mo kenh, doc FLOPScan moi lan timeout 10 s, toi da 12 lan, cach nhau 5 s (lan dau = lan 1).
+# Chi dung cho DOC du lieu miner -- khong bao gio retry giao dich mo kenh / thanh toan.
+TRIES = int(os.environ.get("FORK_EXP_TRIES") or 12)
+TRY_TIMEOUT = float(os.environ.get("FORK_EXP_TIMEOUT") or 10)
+TRY_GAP = float(os.environ.get("FORK_EXP_GAP") or 5)
+STATS = {"tries": 0, "waited": 0.0, "ok": None, "errors": []}
+
+
+def valid(j):
+    """Du lieu FLOPScan hop le: dict co danh sach 'data'."""
+    return isinstance(j, dict) and isinstance(j.get("data"), list)
+
+
+def get_retry(url, tries=None, timeout=None, gap=None, sleep=time.sleep, req=None, log=print, **q):
+    """GET FLOPScan voi retry; ghi STATS (so lan, giay cho, loi tung lan). Thanh cong + hop le -> json, het lan -> None."""
+    tries, timeout, gap = tries or TRIES, timeout or TRY_TIMEOUT, TRY_GAP if gap is None else gap
+    req = req or requests.get
+    for i in range(1, tries + 1):
+        STATS["tries"] = i
+        t0 = time.time()
+        try:
+            r = req(url, params=q, timeout=timeout)
+            if not r.ok:
+                err = f"HTTP {r.status_code}"
+            else:
+                j = r.json()
+                if valid(j):
+                    STATS["ok"] = True
+                    if i > 1:
+                        log(f"::notice::fork explorer: doc duoc o lan {i}/{tries} (cho {STATS['waited']:.0f} s)")
+                    return j
+                err = "du lieu khong hop le"
+        except requests.Timeout:
+            err = f"timeout {timeout:g} s"
+        except (requests.RequestException, ValueError) as e:
+            err = type(e).__name__
+        STATS["errors"].append(err)
+        STATS["waited"] += time.time() - t0
+        log(f"fork explorer: lan {i}/{tries} loi ({err})")
+        if i < tries:
+            sleep(gap)
+            STATS["waited"] += gap
+    STATS["ok"] = False
+    log(f"::warning::fork explorer: FLOPScan loi ca {tries} lan (cho {STATS['waited']:.0f} s) -> dung nguon du phong")
+    return None
+
+
+_UP = {}
+
+
+def explorer_up(**kw):
+    """Kiem FLOPScan mot lan moi tien trinh (12 lan retry); True/False."""
+    if "v" not in _UP:
+        _UP["v"] = get_retry(f"{EXP}/compute-channels", limit=1, **kw) is not None
+    return _UP["v"]
+
+
+def fallback_ok():
+    """Miner bo chon da xac minh qua nguon du phong (FORK_STRICT_FALLBACK_OK, dia chi cach nhau dau phay)."""
+    return {x.strip() for x in (os.environ.get("FORK_STRICT_FALLBACK_OK") or "").split(",") if x.strip()}
 
 
 def reason(miner, get=None):
@@ -109,6 +174,9 @@ def reason(miner, get=None):
     if hit and now - hit[0] <= CACHE_SEC:
         return hit[1]
     rows = fetch(miner, get=get)
-    why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000)[1]
+    if rows is None and miner in fallback_ok():
+        why = ""   # FLOPScan loi; bo chon da xac minh miner qua nguon du phong (lich su settle top 20 + kiem truc tiep)
+    else:
+        why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000)[1]
     _cache[miner] = (now, why)
     return why

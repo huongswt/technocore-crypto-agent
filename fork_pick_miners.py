@@ -32,22 +32,30 @@ def get(url, **q):
     return None
 
 
-def score(line):
-    a, host = line.split()[:2]
+def live(a, host):
+    """Kiem TRUC TIEP ngay luc nay (khong cache): endpoint info-proof ready + model, offer da ky tren mailbox co
+    coc toi thieu <= tran an toan. Dat -> slug model, khong -> None. Dung cho ca duong FLOPScan va duong du phong."""
     try:
         p = requests.post(f"https://{host}/session/info-proof", json={"challenge": secrets.token_hex(32)}, timeout=12).json()
         slug = ((p.get("model_identity") or {}).get("registry_model") or "").lower()
         if not p.get("ready") or not slug: return None
         if any(x in slug for x in EXCLUDE_MODELS): return None   # chu vi 16/12: bo het miner qwen3-32B
-    except (requests.RequestException, ValueError): return None
+    except (requests.RequestException, ValueError, AttributeError): return None
     offers = (get(MB, miner=a, limit=20) or {}).get("data") or []
     if not offers: return None
-    # 17/12 chu vi: coc 1 FLOP -> bo miner ma moi offer deu doi coc toi thieu > coc cua ta (phien se bi tu choi).
+    # 19/12 chu vi: coc theo muc miner doi (offer), chi bo miner doi qua tran an toan FLOP_DIRECT_MAX_FLOP.
     try:
         mins = [int((o.get("offer") or {}).get("minEscrow") or 0) / 1e18 for o in offers]
         if mins and min(mins) > float(os.environ.get("FLOP_DIRECT_MAX_FLOP") or 1) + 1e-9: return None
     except (TypeError, ValueError):
         pass
+    return slug
+
+
+def score(line):
+    a, host = line.split()[:2]
+    slug = live(a, host)
+    if not slug: return None
     rows = fork_strict.fetch(a, get=get, budget_end=T0 + BUDGET - 10) or []
     if not rows: return None
     # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).
@@ -100,7 +108,93 @@ def model_size(entry):
     return float(m.group(1)) if m else 0.0
 
 
+SS58 = re.compile(r"5[1-9A-HJ-NP-Za-km-z]{47}")
+FLOPMESH = os.environ.get("FORK_FLOPMESH_URL") or "https://flopmesh.com"
+SNAP_MAX_H = float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 6)
+
+
+def norm_ss58(a):
+    """Chuan hoa SS58 (bo khoang trang, kiem dang + giai ma duoc); sai -> ''."""
+    a = (a or "").strip()
+    if not SS58.fullmatch(a): return ""
+    try:
+        import flop_gateway
+        flop_gateway.account_pubkey(a)
+    except Exception:
+        return ""
+    return a
+
+
+def flopmesh_miners(get_json=None):
+    """{ss58: {endpoint, model, ready, slots, latency, minEscrow}} tu FLOPMesh /api/miners (cong khai); loi -> {}."""
+    get_json = get_json or (lambda u: requests.get(u, timeout=10, headers={"User-Agent": "technocore-fork"}).json())
+    try:
+        d = get_json(f"{FLOPMESH}/api/miners").get("data") or []
+    except Exception:
+        return {}
+    out = {}
+    for m in d:
+        a = norm_ss58(m.get("miner"))
+        if not a or not str(m.get("endpoint") or "").startswith("https://"): continue
+        out[a] = {"endpoint": m["endpoint"].rstrip("/"), "model": str(m.get("model") or "").lower(),
+                  "ready": bool(m.get("ready")) and not m.get("gasPaused"), "slots": int(m.get("capacity_free_slots") or 0),
+                  "latency": float(m.get("latencyMs") or 9e9), "minEscrow": float(m.get("minEscrowFlop") or 0)}
+    return out
+
+
+def fallback_pick(pool_lines, snap=None, mesh=None, live_fn=None, now=None):
+    """FLOPScan loi het 12 lan -> chon tu nguon du phong. Lich su settle: bang top 20 (fork_prefer_miners.json, tinh
+    tu FLOPScan, <= SNAP_MAX_H gio). Kiem truc tiep moi miner (endpoint + model + offer da ky) ngay luc nay; FLOPMesh
+    them do tre / cho trong de xep. Khong xac minh duoc -> bo. Tra [(gn/h, 0, entry)] da xep."""
+    import json
+    now = now or time.time()
+    if snap is None:
+        try:
+            snap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_prefer_miners.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            snap = {}
+    age_h = (now - float(snap.get("lastOk") or 0)) / 3600
+    if age_h > SNAP_MAX_H:
+        print(f"::warning::fork pick du phong: bang top 20 cu {age_h:.1f}h (> {SNAP_MAX_H:g}h) -> khong xac minh duoc lich su settle, khong mo phien")
+        return []
+    mesh = flopmesh_miners() if mesh is None else mesh
+    hosts = {}
+    for l in pool_lines:
+        p = l.split()
+        if len(p) >= 2 and norm_ss58(p[0]): hosts[p[0]] = p[1].replace("https://", "").strip("/")
+    live_fn = live_fn or live
+    got = []
+    for m in snap.get("miners") or []:
+        a = norm_ss58(m.get("address"))
+        if not a or m.get("source") != "explorer" or a not in hosts: continue
+        info = mesh.get(a)
+        if info and (not info["ready"] or info["slots"] < 1): continue          # FLOPMesh: khong san sang / het cho
+        slug = live_fn(a, hosts[a])
+        if not slug or model_size(f"x x {slug}") < MIN_MODEL_B: continue
+        if info and info["model"] and info["model"] != slug: continue           # model lech giua hai nguon -> bo
+        mh = m.get("modelHash") or ""
+        if not re.fullmatch(r"0x[0-9a-f]{64}", mh):
+            mh = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce" if slug == "qwen/qwen3-14b" else ""
+        if not mh: continue
+        got.append((float(m.get("gnPerHour") or 0), -(info["latency"] if info else 9e9), f"{a} https://{hosts[a]} {slug} {mh}"))
+    got.sort(key=lambda x: (-x[0], -x[1]))
+    return got
+
+
 def main():
+    if not fork_strict.explorer_up():
+        pool_lines = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
+                      if l.strip() and not l.startswith("#")]
+        got = fallback_pick(pool_lines)
+        st = fork_strict.STATS
+        print(f"::notice::fork pick: FLOPScan loi {st['tries']} lan (cho {st['waited']:.0f} s); nguon du phong: bang top 20 + FLOPMesh + kiem truc tiep -> "
+              + (", ".join(e.split()[1][8:] for _, _, e in got[:TOP]) or "khong miner nao xac minh duoc -> khong mo phien"))
+        out = os.environ.get("GITHUB_OUTPUT")
+        if got and out:
+            with open(out, "a", encoding="utf-8") as f:
+                f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
+                f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP]) + "\n")
+        return
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
     with ThreadPoolExecutor(24) as ex:
