@@ -139,6 +139,9 @@ jobs:
       - name: Fork - pick miners
         id: pick
         continue-on-error: true
+        env:
+          # Chu vi 19/12: nhan miner doi coc toi thieu toi 1.5 FLOP (nhom antju top 20)
+          FLOP_DIRECT_MAX_FLOP: "1.5"
         run: python fork_pick_miners.py
       - name: Fork - CLI or SDK by fee
         id: feemode
@@ -467,12 +470,12 @@ jobs:
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
-          FLOP_DIRECT_MAX_FLOP: "1"
+          FLOP_DIRECT_MAX_FLOP: "1.5"  # chu vi 19/12: coc 1 FLOP; miner doi toi thieu cao hon -> dung muc do, toi da 1.5
           FORK_MIN_SESSION: "1"
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
           # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
-          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER }}
-          FLOP_DIRECT_ESCROW_CAP: ${{ '1' }}  # fork 17/12 chu vi: coc 1 FLOP
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
+          FLOP_DIRECT_ESCROW_CAP: ${{ '1.5' }}  # fork 19/12 chu vi: coc 1, toi da 1.5 khi miner doi
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}
