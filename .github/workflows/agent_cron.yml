@@ -541,7 +541,8 @@ jobs:
           # RPC đọc nonce ví (gỡ sớm khoản giữ "không rõ kết quả"); trống = testnet.flop.network trên testnet.
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
           FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
-          FLOP_DIRECT_PREFER_MINERS: ${{ vars.FLOP_DIRECT_PREFER_MINERS }}
+          # Chu vi 19/12: uu tien mo phien voi top 20 (fork_rank_miners) da qua moi kiem tra; bien repo (neu dat) van thang
+          FLOP_DIRECT_PREFER_MINERS: ${{ vars.FLOP_DIRECT_PREFER_MINERS || steps.pick.outputs.prefer }}
           # Chu vi 18/12 22:40: chi can 1 cho trong la thu miner (gianh cho nhanh); thua giay cuoi mat phi mo ~0.11 FLOP o tran 10x.
           FLOP_DIRECT_SLOTS_MIN_FREE: ${{ vars.FLOP_DIRECT_SLOTS_MIN_FREE || '1' }}
           # Fork 18/12 21:00: canh cho trong 120 s khi moi miner tot deu kin (chi doc chain, khong ton FLOP); luot ~2 phut

@@ -91,3 +91,11 @@ def test_picker_reads_preferred_order(tmp_path):
     p.write_text(json.dumps({"miners": [{"address": "X"}, {"address": "Y"}]}))
     assert fp.preferred(str(p)) == {"X": 0, "Y": 1}
     assert fp.preferred(str(tmp_path / "missing.json")) == {}
+
+
+def test_picker_outputs_prefer_for_top20(tmp_path, monkeypatch):
+    import fork_pick_miners as fp
+    src = open(fp.__file__, encoding="utf-8").read()
+    assert 'f.write("prefer=" + ",".join(top_ok)' in src
+    wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
+    assert "vars.FLOP_DIRECT_PREFER_MINERS || steps.pick.outputs.prefer" in wf

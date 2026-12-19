@@ -128,6 +128,12 @@ def main():
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as f: f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
+    # 19/12 chu vi "uu tien mo phien voi top 20": bao loi bot miner nao la uu tien (FLOP_DIRECT_PREFER_MINERS, core #42) --
+    # chi cac miner top 20 DA QUA moi kiem tra o tren; bien repo FLOP_DIRECT_PREFER_MINERS (neu dat) van thang.
+    top_ok = [e.split()[0] for _, _, e in got[:TOP] if e.split()[0] in pref]
+    if top_ok and out:
+        with open(out, "a", encoding="utf-8") as f: f.write("prefer=" + ",".join(top_ok) + "\n")
+        print("::notice::fork pick: uu tien mo phien top 20: " + ", ".join(e.split()[1][8:] for _, _, e in got[:TOP] if e.split()[0] in pref))
 
 
 if __name__ == "__main__":
