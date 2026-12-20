@@ -8,6 +8,10 @@ on:
   schedule:
     - cron: '41 2,8,14,20 * * *'   # 6 giờ một lần: 02:41, 08:41, 14:41, 20:41 UTC (lệch giờ chẵn)
   workflow_dispatch:
+  # Fork 20/12: chay ngay khi file nay doi (lan dau sau khi bat, chu vi khong can bam Run workflow).
+  push:
+    branches: [main]
+    paths: ['.github/workflows/miner_autolist.yml']
 
 permissions:
   contents: read
