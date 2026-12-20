@@ -101,3 +101,9 @@ def test_workflow_escrow_follows_offer_with_safety_ceiling():
     assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}" in wf
     assert wf.count("vars.FORK_ESCROW_SAFETY_MAX || '1.25'") == 3
     assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf
+
+
+def test_normal_pick_also_marks_verified_miners_for_pre_session_check():
+    src = open(fp.__file__, encoding="utf-8").read()
+    i = src.index('f.write("miners=" + "; ".join(e for _, _, e in got[:TOP])')
+    assert 'f.write("fallback_ok="' in src[i:i + 600]

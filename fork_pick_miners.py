@@ -236,7 +236,11 @@ def main():
     print("::notice::fork pick: " + ", ".join(f"{e.split()[1][8:]} {s:.0%}" for s, _, e in got[:TOP]))
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
-        with open(out, "a", encoding="utf-8") as f: f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
+        with open(out, "a", encoding="utf-8") as f:
+            f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
+            # 20/12: loi o kiem truoc moi phien -- FLOPScan 503 lam fork_strict chan MOI miner ("khong doc duoc explorer")
+            # du bo chon vua xac minh xong (cung luot). Cho cac miner nay qua khi FLOPScan loi; doc duoc thi van cham lai.
+            f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP]) + "\n")
     # 19/12 chu vi "uu tien mo phien voi top 20": bao loi bot miner nao la uu tien (FLOP_DIRECT_PREFER_MINERS, core #42) --
     # chi cac miner top 20 DA QUA moi kiem tra o tren; bien repo FLOP_DIRECT_PREFER_MINERS (neu dat) van thang.
     top_ok = [e.split()[0] for _, _, e in got[:TOP] if e.split()[0] in pref]
