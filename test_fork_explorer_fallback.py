@@ -99,5 +99,5 @@ def test_norm_ss58_and_flopmesh_parse():
 def test_workflow_escrow_follows_offer_with_safety_ceiling():
     wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}" in wf
-    assert wf.count("vars.FORK_ESCROW_SAFETY_MAX || '10'") == 3
+    assert wf.count("vars.FORK_ESCROW_SAFETY_MAX || '1.25'") == 3
     assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf

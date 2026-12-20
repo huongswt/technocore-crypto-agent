@@ -103,7 +103,7 @@ jobs:
       # Danh sách miner TỰ ĐỘNG (workflow miner-autolist, mỗi ngày). Chỉ dùng khi FLOP_DIRECT_AUTO_MINERS=on; thiếu cache
       # -> agent chạy với FLOP_DIRECT_MINERS như cũ.
       - name: Restore miner autolist
-        if: vars.FLOP_DIRECT_AUTO_MINERS == 'on'
+        if: (vars.FLOP_DIRECT_AUTO_MINERS || 'on') == 'on'  # fork 20/12 chu vi: bat mac dinh
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0 (pinned, Node 24)
         with:
           path: miner_autolist.json
@@ -151,7 +151,7 @@ jobs:
         continue-on-error: true
         env:
           # Chu vi 19/12 18:40: coc theo muc miner doi (offer), FLOP_DIRECT_MAX_FLOP chi la tran an toan
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}
         run: python fork_pick_miners.py
       - name: Fork - CLI or SDK by fee
         id: feemode
@@ -460,7 +460,7 @@ jobs:
           # fork 17/12: coc nho -> nhieu phien moi luot
           FLOP_DIRECT_MAX_PER_RUN: "8"
           # Fork 11/12: loi moi mo nhieu phien song song.
-          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '3' }}  # fork 17/12: 3 phien song song
+          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '2' }}  # fork 20/12: 2 phien song song (vua so miner con cho)
           # Chia số dư đầu lượt thành N phần, mỗi phiên cọc tối đa 1/N (core private; mặc định 1 = dồn hết).
           FLOP_DIRECT_SPLIT: ${{ vars.FLOP_DIRECT_SPLIT }}
           FLOP_DIRECT_MIN_SESSION_FLOP: ${{ vars.FLOP_DIRECT_MIN_SESSION_FLOP }}
@@ -480,12 +480,12 @@ jobs:
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}  # chu vi 19/12 18:40: coc = muc miner doi (offer); day chi la tran an toan
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # chu vi 20/12: coc theo offer, tran 1.25 (tranh khoa toi 10 FLOP/kenh)
           FORK_MIN_SESSION: "1"
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '3000' }}
           # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
           FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
-          FLOP_DIRECT_ESCROW_CAP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '10' }}  # fork 19/12 18:40: coc theo offer, tran an toan
+          FLOP_DIRECT_ESCROW_CAP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # fork 20/12: coc theo offer, tran 1.25
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
           FLOP_DIRECT_MAX_OVERPAY: ${{ vars.FLOP_DIRECT_MAX_OVERPAY }}
@@ -507,12 +507,12 @@ jobs:
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
           # Nhiều lượt trong một kênh (lõi private, LongSession của SDK): số lượt mỗi kênh, 1 = như cũ.
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '5' }}  # chu vi 18/12 13:45: 5 luot/kenh, 1024 token moi luot, coc 1 FLOP
+          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '3' }}  # chu vi 20/12: 3 luot/kenh (5 luot hay chet giua chung), 1024 token/luot
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
           FLOP_DIRECT_LONG_ONE_TURN: ${{ vars.FLOP_DIRECT_LONG_ONE_TURN }}
-          FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS }}
+          FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS || '1024' }}
           FLOP_DIRECT_BREAKER_RESET: ${{ vars.FLOP_DIRECT_BREAKER_RESET }}
           # Fork 11/12: faucet cap toi 1000 FLOP/24h theo so da chi -> nang tran ngay (goc 25), khong rai deu.
           FLOP_DIRECT_MAX_PER_DAY: "1000"
@@ -564,7 +564,7 @@ jobs:
           # Fork 18/12 21:00: canh cho trong 120 s khi moi miner tot deu kin (chi doc chain, khong ton FLOP); luot ~2 phut
           # + 120 s van duoi nhip cron 5 phut.
           FLOP_DIRECT_SLOT_WATCH_SEC: ${{ vars.FLOP_DIRECT_SLOT_WATCH_SEC || '120' }}
-          FLOP_DIRECT_AUTO_MINERS: ${{ vars.FLOP_DIRECT_AUTO_MINERS }}
+          FLOP_DIRECT_AUTO_MINERS: ${{ vars.FLOP_DIRECT_AUTO_MINERS || 'on' }}
           FLOP_DIRECT_AUTO_TOTAL: ${{ vars.FLOP_DIRECT_AUTO_TOTAL }}
           FLOP_DIRECT_CAPFULL_PAUSE_SEC: ${{ vars.FLOP_DIRECT_CAPFULL_PAUSE_SEC }}
           # Fork 18/12 (chu vi: miner >= 50% PAID): cong 90% cua loi private TAT; fork_strict.py (fork_patch "kiem miner truoc moi phien") kiem luat 50% / <= 3 hong trong 5.

@@ -14,7 +14,7 @@ import fork_strict
 
 EXP = "https://testnet.flopscan.io/api"
 MB = "https://mailbox.testnet.flop.network/api/session-offers"
-TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "7")), 110
+TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "15")), 110
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
@@ -220,10 +220,13 @@ def main():
         print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
         got = keep
     # 19/12 chu vi: chi dung bac chat neu co; khong co -> ha xuong bac san (>= 80%, <= 1 het han, PAID trong 120 phut).
+    # 20/12 chu vi "mo kenh lien tuc": KHONG bo bac san nua -- bac chat dung truoc, bac san xep sau (them lua chon khi
+    # miner dau bang kin cho / tranh offer). Moi miner van >= bac san (80%, <= 1 het han, PAID trong 120 phut).
     top = [x for x in got if x[2].split()[0] in TOP_TIER]
     if top:
-        print(f"::notice::fork pick: {len(top)} miner dat bac chat (>= {fork_strict.TOP_RATE:.0%}, 0 het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.TOP_FRESH_SEC // 60} phut)")
-        got = top
+        print(f"::notice::fork pick: {len(top)} miner dat bac chat (>= {fork_strict.TOP_RATE:.0%}, 0 het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.TOP_FRESH_SEC // 60} phut), "
+              f"{len(got) - len(top)} miner bac san xep sau")
+        got = top + [x for x in got if x[2].split()[0] not in TOP_TIER]
     elif got:
         print(f"::notice::fork pick: khong miner nao dat bac chat -> ha xuong bac san (>= {fork_strict.MIN_RATE:.0%}, <= {fork_strict.MAX_BAD} het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.FRESH_SEC // 60} phut)")
     for s, _, e in got: print(f"[fork pick] {s:.2f} {e.split()[1]}")

@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   autolist:
-    if: vars.FLOP_DIRECT_AUTO_MINERS == 'on'
+    if: (vars.FLOP_DIRECT_AUTO_MINERS || 'on') == 'on'  # fork 20/12: bat mac dinh
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -69,9 +69,9 @@ jobs:
         if: env.HAS_CORE == 'true'
         env:
           FLOP_DIRECT_MINERS: ${{ vars.FLOP_DIRECT_MINERS }}
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FLOP_DIRECT_MAX_FLOP }}
-          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER }}
-          FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE }}
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # fork: cung tran coc voi agent
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
+          FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE || 'off' }}  # fork: giong agent (luat miner o fork_strict)
           FLOP_DIRECT_AUTO_TOTAL: ${{ vars.FLOP_DIRECT_AUTO_TOTAL }}
           FLOP_DIRECT_AUTO_DENY: ${{ vars.FLOP_DIRECT_AUTO_DENY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
