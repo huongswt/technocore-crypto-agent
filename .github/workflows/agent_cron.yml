@@ -535,7 +535,7 @@ jobs:
           # Chừa phí HOÀN escrow khi kênh hỏng, bội số phí mở: trống/on = 2.1 (mặc định), off = không chừa (escrow lớn
           # hơn, nhưng kênh hỏng có thể không còn tiền trả phí hoàn -> faucet không cấp lại), hoặc một số (vd 1.4).
           FLOP_DIRECT_REFUND_RESERVE: ${{ vars.FLOP_DIRECT_REFUND_RESERVE }}
-          FLOP_DIRECT_OFFER_INDEXER_URL: ${{ vars.FLOP_DIRECT_OFFER_INDEXER_URL }}
+          FLOP_DIRECT_OFFER_INDEXER_URL: ${{ vars.FLOP_DIRECT_OFFER_INDEXER_URL || steps.pick.outputs.offer_feed }}  # fork 20/12: mailbox loi -> ban sao offer da ky FLOPMesh
           # Canh phí trong lượt: phí cao lúc đầu lượt thì đọc phí mỗi 2 giây tối đa chừng này giây (mặc định 240, trần 600;
           # 0 = tắt), chạm FEE_MAX là mở ngay — phí thấp chỉ kéo dài 10-20 giây.
           FLOP_DIRECT_FEE_WATCH_SEC: ${{ vars.FLOP_DIRECT_FEE_WATCH_SEC }}

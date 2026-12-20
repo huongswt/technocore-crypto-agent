@@ -14,6 +14,25 @@ import fork_strict
 
 EXP = "https://testnet.flopscan.io/api"
 MB = "https://mailbox.testnet.flop.network/api/session-offers"
+# 20/12: mailbox chinh 502 ca buoi -> khong miner nao co offer -> agent dung yen. FLOPMesh giu ban sao offer DA KY cua
+# miner (cung dang {offer, minerSignature}); chu ky do chain kiem khi mo kenh nen ban sao khong gia duoc offer.
+MB_MIRROR = "https://flopmesh.com/api/session-offers"
+_FEED = {}
+
+
+def offer_feed():
+    """Base URL nguon offer cho luot nay: mailbox chinh neu tra du lieu, khong thi ban sao FLOPMesh, khong thi ''."""
+    if "v" not in _FEED:
+        _FEED["v"] = ""
+        for base, url in (("https://mailbox.testnet.flop.network", MB), ("https://flopmesh.com", MB_MIRROR)):
+            try:
+                r = requests.get(url, params={"limit": 1}, timeout=15)
+                if r.ok and (r.json().get("data") or []):
+                    _FEED["v"] = base
+                    break
+            except (requests.RequestException, ValueError):
+                pass
+    return _FEED["v"]
 TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "15")), 110
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
@@ -41,7 +60,10 @@ def live(a, host):
         if not p.get("ready") or not slug: return None
         if any(x in slug for x in EXCLUDE_MODELS): return None   # chu vi 16/12: bo het miner qwen3-32B
     except (requests.RequestException, ValueError, AttributeError): return None
-    offers = (get(MB, miner=a, limit=20) or {}).get("data") or []
+    feed = offer_feed()
+    if not feed: return None
+    offers = [o for o in ((get(feed + "/api/session-offers", miner=a, limit=20) or {}).get("data") or [])
+              if (o.get("offer") or {}).get("miner") == a and o.get("minerSignature")]
     if not offers: return None
     # 19/12 chu vi: coc theo muc miner doi (offer), chi bo miner doi qua tran an toan FLOP_DIRECT_MAX_FLOP.
     try:
@@ -94,7 +116,7 @@ def snapshot_rank(now=None):
             j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_prefer_miners.json"), encoding="utf-8"))
         except (OSError, ValueError):
             j = {}
-        fresh = ((now or time.time()) - float(j.get("lastOk") or 0)) / 3600 <= float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 6)
+        fresh = ((now or time.time()) - float(j.get("lastOk") or 0)) / 3600 <= float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 24)
         _SNAP["v"] = {m["address"]: i for i, m in enumerate(j.get("miners") or []) if fresh and m.get("source") == "explorer"}
     return _SNAP["v"]
 
@@ -135,7 +157,7 @@ def model_size(entry):
 
 SS58 = re.compile(r"5[1-9A-HJ-NP-Za-km-z]{47}")
 FLOPMESH = os.environ.get("FORK_FLOPMESH_URL") or "https://flopmesh.com"
-SNAP_MAX_H = float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 6)
+SNAP_MAX_H = float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 24)
 
 
 def norm_ss58(a):
@@ -219,6 +241,7 @@ def main():
             with open(out, "a", encoding="utf-8") as f:
                 f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
                 f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP]) + "\n")
+                if offer_feed() and offer_feed() != "https://mailbox.testnet.flop.network": f.write("offer_feed=" + offer_feed() + "\n")
         return
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
@@ -269,6 +292,7 @@ def main():
             # 20/12: loi o kiem truoc moi phien -- FLOPScan 503 lam fork_strict chan MOI miner ("khong doc duoc explorer")
             # du bo chon vua xac minh xong (cung luot). Cho cac miner nay qua khi FLOPScan loi; doc duoc thi van cham lai.
             f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP]) + "\n")
+            if offer_feed() and offer_feed() != "https://mailbox.testnet.flop.network": f.write("offer_feed=" + offer_feed() + "\n")
     # 19/12 chu vi "uu tien mo phien voi top 20": bao loi bot miner nao la uu tien (FLOP_DIRECT_PREFER_MINERS, core #42) --
     # chi cac miner top 20 DA QUA moi kiem tra o tren; bien repo FLOP_DIRECT_PREFER_MINERS (neu dat) van thang.
     top_ok = [e.split()[0] for _, _, e in got[:TOP] if e.split()[0] in pref]

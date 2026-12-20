@@ -70,7 +70,7 @@ def test_fallback_picks_verified_miner():
 
 
 def test_fallback_refuses_stale_history_or_failed_live_check():
-    assert fp.fallback_pick(POOL, snap=snap(age_h=7), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000) == []
+    assert fp.fallback_pick(POOL, snap=snap(age_h=25), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000) == []
     assert fp.fallback_pick(POOL, snap=snap(), mesh={}, live_fn=lambda a, h: None, now=1_000_000) == []        # offer/endpoint
     assert fp.fallback_pick(POOL, snap=snap(), mesh={}, live_fn=lambda a, h: "qwen/qwen3-4b", now=1_000_000) == []
     assert fp.fallback_pick(POOL, snap=snap(source="fallback"), mesh={}, live_fn=lambda a, h: "qwen/qwen3-14b", now=1_000_000) == []
@@ -118,3 +118,24 @@ def test_score_keeps_top20_miner_when_flopscan_fails(monkeypatch):
     assert got and got[2].startswith(GOOD) and got[0] < 0.85 and GOOD in fp.SNAP_ONLY
     monkeypatch.setattr(fp, "snapshot_rank", lambda now=None: {})
     assert fp.score(f"{GOOD} antju5.5-am.fr") is None
+
+
+def test_offer_feed_falls_back_to_flopmesh_mirror(monkeypatch):
+    class R:
+        def __init__(self, ok, data): self.ok, self._d = ok, data
+        def json(self): return {"data": self._d}
+    calls = []
+    def fake_get(url, params=None, timeout=None):
+        calls.append(url)
+        return R(False, []) if "mailbox" in url else R(True, [{"offer": {"miner": GOOD}, "minerSignature": "0x1"}])
+    fp._FEED.clear(); monkeypatch.setattr(fp.requests, "get", fake_get)
+    assert fp.offer_feed() == "https://flopmesh.com"
+    fp._FEED.clear()
+    monkeypatch.setattr(fp.requests, "get", lambda url, params=None, timeout=None: R(True, [{"x": 1}]))
+    assert fp.offer_feed() == "https://mailbox.testnet.flop.network"
+    fp._FEED.clear()
+
+
+def test_workflow_passes_offer_feed_to_agent():
+    wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
+    assert "vars.FLOP_DIRECT_OFFER_INDEXER_URL || steps.pick.outputs.offer_feed" in wf
