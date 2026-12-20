@@ -107,3 +107,14 @@ def test_normal_pick_also_marks_verified_miners_for_pre_session_check():
     src = open(fp.__file__, encoding="utf-8").read()
     i = src.index('f.write("miners=" + "; ".join(e for _, _, e in got[:TOP])')
     assert 'f.write("fallback_ok="' in src[i:i + 600]
+
+
+def test_score_keeps_top20_miner_when_flopscan_fails(monkeypatch):
+    fp._SNAP.clear(); fp.SNAP_ONLY.clear()
+    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    monkeypatch.setattr(fp.fork_strict, "fetch", lambda *a, **k: None)
+    monkeypatch.setattr(fp, "snapshot_rank", lambda now=None: {GOOD: 0})
+    got = fp.score(f"{GOOD} antju5.5-am.fr")
+    assert got and got[2].startswith(GOOD) and got[0] < 0.85 and GOOD in fp.SNAP_ONLY
+    monkeypatch.setattr(fp, "snapshot_rank", lambda now=None: {})
+    assert fp.score(f"{GOOD} antju5.5-am.fr") is None

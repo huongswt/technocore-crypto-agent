@@ -57,7 +57,15 @@ def score(line):
     slug = live(a, host)
     if not slug: return None
     rows = fork_strict.fetch(a, get=get, budget_end=T0 + BUDGET - 10) or []
-    if not rows: return None
+    if not rows:
+        # 20/12: FLOPScan 503 o tung miner tung loai gan het miner moi luot. Miner trong bang top 20 (lich su settle tu
+        # FLOPScan, <= SNAP_MAX_H gio) va vua qua kiem truc tiep (endpoint + model + offer) -> giu, xep SAU miner doc duoc.
+        snap = snapshot_rank().get(a)
+        if snap is None or model_size(f"x x {slug}") < MIN_MODEL_B: return None
+        mh = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce" if slug == "qwen/qwen3-14b" else ""
+        if not mh: return None
+        SNAP_ONLY.add(a)
+        return 0.5 - snap / 1000, 0, f"{a} https://{host} {slug} {mh}"
     # Kenh moi nhat co cap 0 (miner khong the settle): >30% -> bo (giong kiem cua loi bot, nhung kiem TRUOC khi coc lon).
     cap0 = sum(int(c.get("capGflopsPerSec") or 0) == 0 for c in rows[:100]) / len(rows[:100])
     # 18/12 "lam theo vi top": vi dung dau rai kenh tren miner flopmesh co ~50% kenh cap 0 (khong settle, coc hoan sau
@@ -72,6 +80,23 @@ def score(line):
     if fork_strict.top_tier(rows, time.time() * 1000):
         TOP_TIER.add(a)
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
+
+
+SNAP_ONLY = set()  # 20/12: miner giu nho bang top 20 khi FLOPScan loi o miner do
+_SNAP = {}
+
+
+def snapshot_rank(now=None):
+    """{dia chi: thu hang} cac miner source=explorer trong fork_prefer_miners.json neu bang <= SNAP_MAX_H gio; khong -> {}."""
+    if "v" not in _SNAP:
+        import json
+        try:
+            j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_prefer_miners.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            j = {}
+        fresh = ((now or time.time()) - float(j.get("lastOk") or 0)) / 3600 <= float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 6)
+        _SNAP["v"] = {m["address"]: i for i, m in enumerate(j.get("miners") or []) if fresh and m.get("source") == "explorer"}
+    return _SNAP["v"]
 
 
 TOP_TIER = set()   # 19/12: miner dat bac chat (>= 85%, 0 het han / 10 kenh, PAID trong 60 phut)
@@ -229,6 +254,9 @@ def main():
         got = top + [x for x in got if x[2].split()[0] not in TOP_TIER]
     elif got:
         print(f"::notice::fork pick: khong miner nao dat bac chat -> ha xuong bac san (>= {fork_strict.MIN_RATE:.0%}, <= {fork_strict.MAX_BAD} het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.FRESH_SEC // 60} phut)")
+    snap_kept = [e.split()[1][8:] for _, _, e in got if e.split()[0] in SNAP_ONLY]
+    if snap_kept:
+        print("::notice::fork pick: FLOPScan loi o " + str(len(snap_kept)) + " miner -> giu nho bang top 20 + kiem truc tiep: " + ", ".join(snap_kept))
     for s, _, e in got: print(f"[fork pick] {s:.2f} {e.split()[1]}")
     if not got:
         print(f"::warning::fork pick: khong miner nao dat ca bac san (>= {fork_strict.MIN_RATE:.0%}/50 kenh, <= {fork_strict.MAX_BAD} het han/"
