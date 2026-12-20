@@ -458,9 +458,9 @@ jobs:
           FLOP_DIRECT_MINERS: ${{ steps.pick.outputs.miners || '5CAUnvLJiGYXFCMeX2KiZJ3ErcR6RaMxZtS9WsrsJY8kXU7e https://01.nordgpu.trade qwen/qwen3-4b 0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21; 5DLMZtB5it7s6DZRmd98ABzfY8zPx9JBAAcvCtgXTL4ttSkC https://flop-miner.agentchainlab.com qwen/qwen3-8b 0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55; 5EJEGRtTqDTyxL8uvJXQuMfEbzEAerwNGMYepxNs9FJAkueC https://m58.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5Ggegz3Y9MAudwb41Mms47ERYac2dDuX1fdY1bn1h5oE62FS https://m59.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5 https://m55.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce; 5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR https://m06.flopmesh.com qwen/qwen3-14b 0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce' }}
           # Phiên tối đa mỗi lượt (mặc định 4; còn bị ngân sách thời gian của lượt chặn).
           # fork 17/12: coc nho -> nhieu phien moi luot
-          FLOP_DIRECT_MAX_PER_RUN: "1"
+          FLOP_DIRECT_MAX_PER_RUN: "8"
           # Fork 11/12: loi moi mo nhieu phien song song.
-          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '1' }}  # chu vi 20/12 09:10 THU: 1 phien dai
+          FLOP_DIRECT_PARALLEL: ${{ vars.FLOP_DIRECT_PARALLEL || '2' }}  # chu vi 20/12 16:00: 2 phien song song
           # Chia số dư đầu lượt thành N phần, mỗi phiên cọc tối đa 1/N (core private; mặc định 1 = dồn hết).
           FLOP_DIRECT_SPLIT: ${{ vars.FLOP_DIRECT_SPLIT }}
           FLOP_DIRECT_MIN_SESSION_FLOP: ${{ vars.FLOP_DIRECT_MIN_SESSION_FLOP }}
@@ -482,7 +482,7 @@ jobs:
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
           FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # chu vi 20/12: coc theo offer, tran 1.25 (tranh khoa toi 10 FLOP/kenh)
           FORK_MIN_SESSION: "1"
-          FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '5000' }}
+          FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '0' }}
           FORK_PROMPT_CHARS: ${{ vars.FORK_PROMPT_CHARS || '48000' }}  # 20/12: de toi da ~5000 chu (~12k token, vua ngu canh 32k)
           # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
           FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
@@ -505,15 +505,15 @@ jobs:
           FLOP_DIRECT_VOUCHER_PRICE: ${{ vars.FLOP_DIRECT_VOUCHER_PRICE || '0.00000002' }}
           FLOP_DIRECT_MAX_TOKENS_CEIL: ${{ vars.FLOP_DIRECT_MAX_TOKENS_CEIL || '256' }}
           FLOP_DIRECT_VOUCHER_FIT: ${{ vars.FLOP_DIRECT_VOUCHER_FIT || 'off' }}
-          FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES }}
+          FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES || '120000' }}  # chu vi 20/12: ~30k token tai lieu moi luot
           # Nhiều lượt trong một kênh (lõi private, LongSession của SDK): số lượt mỗi kênh, 1 = như cũ.
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '4' }}  # chu vi 20/12 09:10 THU: 4 luot/kenh, 256 token/luot, de dai toi da
+          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '5' }}  # chu vi 20/12 16:00: 5 luot/kenh, 256 token/luot, ngu canh 120 KB
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
           FLOP_DIRECT_LONG_ONE_TURN: ${{ vars.FLOP_DIRECT_LONG_ONE_TURN }}
-          FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS || '1024' }}
+          FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS || '256' }}
           FLOP_DIRECT_BREAKER_RESET: ${{ vars.FLOP_DIRECT_BREAKER_RESET }}
           # Fork 11/12: faucet cap toi 1000 FLOP/24h theo so da chi -> nang tran ngay (goc 25), khong rai deu.
           FLOP_DIRECT_MAX_PER_DAY: "1000"
