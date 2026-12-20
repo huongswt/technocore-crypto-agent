@@ -101,7 +101,15 @@ def score(line):
     if not re.fullmatch(r"0x[0-9a-f]{64}", mh): return None
     if fork_strict.top_tier(rows, time.time() * 1000):
         TOP_TIER.add(a)
+    # 20/12 chu vi "it G_n 1 phien": G_n kenh ~ cap (GFLOPS/s) x thoi gian chay. Do 16:20-21:30: cap ~3-5k -> toi da
+    # 1.4M G_n; cap >= 14k -> 2.6-6.9M. Ghi cap trung vi (kenh cap > 0 gan day) de xep miner cap cao len truoc.
+    caps = sorted(int(c.get("capGflopsPerSec") or 0) for c in rows[:20] if int(c.get("capGflopsPerSec") or 0) > 0)
+    CAP[a] = caps[len(caps) // 2] if caps else 0
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
+
+
+CAP = {}                 # 20/12: cap trung vi cua miner (tu FLOPScan)
+HIGH_CAP = int(os.environ.get("FORK_HIGH_CAP") or 10000)
 
 
 SNAP_ONLY = set()  # 20/12: miner giu nho bang top 20 khi FLOPScan loi o miner do
@@ -252,7 +260,11 @@ def main():
     # 18/12 chu vi: nhom uu tien tu fork_rank_miners.py (moi 4 gio, >= 1000 phien/24h, >= 80% agent khac nhau, xep Gn/gio).
     # Chi doi THU TU: moi miner van phai qua het kiem tra (luat PAID, cap 0, offer, ready, model) nhu cu.
     pref = preferred()
-    got.sort(key=lambda x: (-model_size(x[2]), pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+    got.sort(key=lambda x: (-model_size(x[2]), -(CAP.get(x[2].split()[0], 0) >= HIGH_CAP),
+                            pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+    hc = [e.split()[1][8:] for _, _, e in got if CAP.get(e.split()[0], 0) >= HIGH_CAP]
+    if hc:
+        print(f"::notice::fork pick: {len(hc)} miner cap cao (>= {HIGH_CAP}) xep truoc (G_n/kenh ~2-4 lan): " + ", ".join(hc[:8]))
     if pref:
         n = sum(1 for x in got if x[2].split()[0] in pref)
         print(f"::notice::fork pick: {n}/{len(got)} miner dat chuan nam trong nhom uu tien ({len(pref)} miner)")

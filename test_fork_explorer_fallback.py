@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 import requests
@@ -139,3 +140,16 @@ def test_offer_feed_falls_back_to_flopmesh_mirror(monkeypatch):
 def test_workflow_passes_offer_feed_to_agent():
     wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     assert "vars.FLOP_DIRECT_OFFER_INDEXER_URL || steps.pick.outputs.offer_feed" in wf
+
+
+def test_score_records_median_cap(monkeypatch):
+    fp.CAP.clear()
+    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    now = time.time() * 1000
+    rows = [{"capGflopsPerSec": c, "paymentStatus": "PAID", "openedAt": now - i * 60000, "settledAt": now - i * 60000,
+             "modelHash": "0x" + "4" * 64} for i, c in enumerate([14000, 15000, 0, 13000] * 15)]
+    monkeypatch.setattr(fp.fork_strict, "fetch", lambda *a, **k: rows)
+    monkeypatch.setattr(fp.fork_strict, "judge", lambda r, n, **k: (0.95, ""))
+    monkeypatch.setattr(fp.fork_strict, "top_tier", lambda r, n: True)
+    got = fp.score(f"{GOOD} m1.example")
+    assert got and fp.CAP[GOOD] == 14000 and fp.CAP[GOOD] >= fp.HIGH_CAP
