@@ -305,6 +305,10 @@ else:
     print("::warning title=Fork patch::kiem faucet luc xin: khong thay run_step cua flop_agent_claim — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
+# 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
+# khong ton FLOP nen nghi 10 phut thay 1 gio.
+patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',
+                                      'g.update(wait_until=now + 600, wait_why="keys import")', 1)])
 # 15/12 chu vi chot: tran mot phien 400 FLOP (loi goc chan cung 200). Gan lai hang so o cuoi module: cac ham doc ten
 # toan cuc luc chay nen nhan 400.
 _h = open(D, encoding="utf-8").read()

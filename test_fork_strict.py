@@ -122,3 +122,17 @@ def test_size_reason_keeps_only_14b_high_cap():
     assert "cap" in fs.size_reason(lo)
     assert "14B" in fs.size_reason(small)
     assert fs.size_reason([{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 0}] * 5) == ""
+
+
+def test_fork_patch_shortens_keys_import_backoff(tmp_path):
+    import shutil, subprocess, sys
+    for f in ("fork_patch.py", "flop_direct.py", "agent_cron.py", "fork_prompts.txt", "flop_agent_claim.py"):
+        try:
+            shutil.copy(f, tmp_path / f)
+        except FileNotFoundError:
+            pass
+    out = subprocess.run([sys.executable, "-X", "utf8", "fork_patch.py"], cwd=tmp_path, capture_output=True,
+                         text=True, stdin=subprocess.DEVNULL).stdout
+    assert "fork patch: nghi keys import 10 phut applied" in out
+    src = (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
+    assert 'g.update(wait_until=now + 600, wait_why="keys import")' in src
