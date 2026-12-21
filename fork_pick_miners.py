@@ -105,6 +105,9 @@ def score(line):
     # 1.4M G_n; cap >= 14k -> 2.6-6.9M. Ghi cap trung vi (kenh cap > 0 gan day) de xep miner cap cao len truoc.
     caps = sorted(int(c.get("capGflopsPerSec") or 0) for c in rows[:20] if int(c.get("capGflopsPerSec") or 0) > 0)
     CAP[a] = caps[len(caps) // 2] if caps else 0
+    why = fork_strict.size_reason(rows)   # 21/12 chu vi: chi qwen3-14B, bo miner cap thap (1 luot/kenh)
+    if why:
+        print(f"[fork pick] bo {host}: {why}"); return None
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
 
 

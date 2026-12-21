@@ -147,7 +147,7 @@ def test_score_records_median_cap(monkeypatch):
     monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
     now = time.time() * 1000
     rows = [{"capGflopsPerSec": c, "paymentStatus": "PAID", "openedAt": now - i * 60000, "settledAt": now - i * 60000,
-             "modelHash": "0x" + "4" * 64} for i, c in enumerate([14000, 15000, 0, 13000] * 15)]
+             "modelHash": fp.fork_strict.MODEL_14B} for i, c in enumerate([14000, 15000, 0, 13000] * 15)]
     monkeypatch.setattr(fp.fork_strict, "fetch", lambda *a, **k: rows)
     monkeypatch.setattr(fp.fork_strict, "judge", lambda r, n, **k: (0.95, ""))
     monkeypatch.setattr(fp.fork_strict, "top_tier", lambda r, n: True)

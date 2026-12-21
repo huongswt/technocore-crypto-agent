@@ -108,3 +108,14 @@ def test_patch_applies_to_core(tmp_path):
     assert "fork patch: kiem miner truoc moi phien applied" in out
     src = (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
     assert src.count("_fks.reason(") == 1 and "_fks_logged = set()" in src
+
+
+def test_size_reason_keeps_only_14b_high_cap():
+    import fork_strict as fs
+    hi = [{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 14000}] * 10
+    lo = [{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 3000}] * 10
+    small = [{"modelHash": "0x" + "1" * 64, "capGflopsPerSec": 20000}] * 10
+    assert fs.size_reason(hi) == ""
+    assert "cap" in fs.size_reason(lo)
+    assert "14B" in fs.size_reason(small)
+    assert fs.size_reason([{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 0}] * 5) == ""

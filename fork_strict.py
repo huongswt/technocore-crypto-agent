@@ -178,5 +178,25 @@ def reason(miner, get=None):
         why = ""   # FLOPScan loi; bo chon da xac minh miner qua nguon du phong (lich su settle top 20 + kiem truc tiep)
     else:
         why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000)[1]
+        if not why and rows:
+            why = size_reason(rows)
     _cache[miner] = (now, why)
     return why
+
+
+MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
+MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 10000)
+
+
+def size_reason(rows):
+    """21/12 chu vi: chi giu qwen3-14B; bo miner cap thap. Do 20/12: miner cap ~2.5-5k chi chay 1 luot/kenh (het thoi
+    gian phien) -> ~1.3M G_n; cap >= 14k chay du luot -> 5-7M. Cung phi mo ~1.1 FLOP -> miner cap thap kem 4-5 lan.
+    Lay tu cac kenh gan day cua miner (moi agent): model cua kenh moi nhat + cap trung vi (bo kenh cap 0)."""
+    mh = str(rows[0].get("modelHash") or "")
+    if mh and mh != MODEL_14B:
+        return f"model khong phai qwen3-14B ({mh[:10]}...)"
+    caps = sorted(int(r.get("capGflopsPerSec") or 0) for r in rows[:20] if int(r.get("capGflopsPerSec") or 0) > 0)
+    cap = caps[len(caps) // 2] if caps else 0
+    if caps and cap < MIN_CAP:
+        return f"cap trung vi {cap} < {MIN_CAP} (chi kip 1 luot/kenh, it G_n)"
+    return ""
