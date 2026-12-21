@@ -147,6 +147,13 @@ def _fork_two_rpc(once):
             msg = str(e.get("message") or "").lower()
             if res[0] and "unknown option" in err.lower() and "--rpc" in err:
                 return once(cmd, *a, **kw)
+            # 22/12: CLI v0.1.848 tra INVALID_INPUT o `keys import` moi lan dung RPC publicnode (03:50, 04:55, 06:2x) ->
+            # goi lai mot lan qua RPC chinh thuc.
+            if (res[0] and str(e.get("code") or "") == "INVALID_INPUT" and not e.get("channel") and u != FORK_WSS[0]):
+                u = FORK_WSS[0]
+                os.environ["FORK_RPC_WSS"] = u
+                print(f"[direct] CLI bao INVALID_INPUT qua RPC du phong — goi lai qua {u}", flush=True)
+                continue
             if (not res[0] or e.get("ok") is not False or e.get("channel") or i == 12 or _t.time() - t0 > 600
                     or "outcome unknown" in msg or not any(x in msg for x in _RPC_DOWN_MARKERS)):
                 break

@@ -136,3 +136,30 @@ def test_fork_patch_shortens_keys_import_backoff(tmp_path):
     assert "fork patch: nghi keys import 10 phut applied" in out
     src = (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
     assert 'g.update(wait_until=now + 600, wait_why="keys import")' in src
+
+
+def test_cli_invalid_input_on_fallback_rpc_retries_official(tmp_path, monkeypatch):
+    import importlib.util, json, shutil, subprocess, sys
+    for f in ("fork_patch.py", "flop_direct.py", "agent_cron.py", "fork_prompts.txt", "flop_agent_claim.py"):
+        try:
+            shutil.copy(f, tmp_path / f)
+        except FileNotFoundError:
+            pass
+    subprocess.run([sys.executable, "-X", "utf8", "fork_patch.py"], cwd=tmp_path, capture_output=True,
+                   stdin=subprocess.DEVNULL)
+    spec = importlib.util.spec_from_file_location("fd_patched", tmp_path / "flop_direct.py")
+    fd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fd)
+    monkeypatch.setenv("FORK_RPC_WSS", fd.FORK_WSS[1])
+    calls = []
+
+    def once(cmd, *a, **kw):
+        u = cmd[cmd.index("--rpc") + 1]
+        calls.append(u)
+        if u == fd.FORK_WSS[1]:
+            return 1, "", json.dumps({"ok": False, "code": "INVALID_INPUT", "message": "bad input"})
+        return 0, json.dumps({"address": "5X"}), ""
+
+    run = fd._fork_two_rpc(once)
+    rc, so, _ = run(["docker", "run", "img", "--network", "testnet", "keys", "import"])
+    assert rc == 0 and calls == [fd.FORK_WSS[1], fd.FORK_WSS[0]]
