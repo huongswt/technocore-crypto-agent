@@ -186,7 +186,7 @@ def reason(miner, get=None):
 
 
 MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
-MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 6000)   # 21/12: 10000 loai ca antju (cap ~7k, 94% PAID, 1.6-3.3M G_n)
+MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 9000)   # 21/12 23:50: 6000 -> 9000: cap ~7k chi 1.4-2.6M G_n/kenh, cap >=12k ~7M, cung phi mo
 
 
 def size_reason(rows):
