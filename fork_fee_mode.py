@@ -51,7 +51,7 @@ def escrow():
 
 
 WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
-RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "50")
+RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "10")
 
 
 def read_balance():

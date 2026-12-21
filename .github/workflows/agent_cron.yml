@@ -163,7 +163,7 @@ jobs:
           FORK_FEE_PCT: ${{ vars.FORK_FEE_PCT || '0.22' }}
           # Chu vi 18/12 22:50 "phi mang dat len 100": vi > 50 FLOP -> tran 100x (phi mo ~1.1 FLOP); vi <= 50 -> 20x.
           FORK_FEE_PCT_RICH: ${{ vars.FORK_FEE_PCT_RICH || '1.10' }}
-          FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '50' }}
+          FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '10' }}  # chu vi 21/12: vi > 10 FLOP -> tran phi 100x
         run: python fork_fee_mode.py
       - name: Fork - faucet cap gate
         continue-on-error: true

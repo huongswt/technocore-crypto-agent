@@ -57,7 +57,7 @@ def test_poor_or_unknown_wallet_stays_20x(monkeypatch):
     monkeypatch.setenv("FORK_FEE_PCT", "0.22")
     monkeypatch.setenv("FORK_FEE_PCT_RICH", "0.55")
     import fork_fee_mode as f
-    for bal in (Decimal("40"), None):
+    for bal in (Decimal("9"), None):   # chu vi 21/12: moc vi giau 10 FLOP
         importlib.reload(f)
         monkeypatch.setattr(f, "read_balance", lambda b=bal: b)
         assert 19.9 <= f.fee_cap_mult() <= 20.1
