@@ -169,3 +169,17 @@ def test_snapshot_skips_low_paid_miners(tmp_path, monkeypatch):
         assert fp.snapshot_rank() == {"A": 0}
     finally:
         fp._SNAP.clear()
+
+
+def test_score_records_median_gn_of_paid(monkeypatch):
+    fp.GN.clear()
+    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    now = time.time() * 1000
+    rows = [{"capGflopsPerSec": 14000, "paymentStatus": "PAID" if i % 3 else "REFUNDED", "aggregateGn": g,
+             "openedAt": now - i * 60000, "settledAt": now - i * 60000, "modelHash": fp.fork_strict.MODEL_14B}
+            for i, g in enumerate([5_400_000, 3_100_000, 5_300_000] * 20)]
+    monkeypatch.setattr(fp.fork_strict, "fetch", lambda *a, **k: rows)
+    monkeypatch.setattr(fp.fork_strict, "judge", lambda r, n, **k: (0.95, ""))
+    monkeypatch.setattr(fp.fork_strict, "top_tier", lambda r, n: True)
+    assert fp.score(f"{GOOD} m1.example")
+    assert fp.GN[GOOD] == 5_300_000

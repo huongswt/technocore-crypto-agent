@@ -109,6 +109,11 @@ def score(line):
     # 1.4M G_n; cap >= 14k -> 2.6-6.9M. Ghi cap trung vi (kenh cap > 0 gan day) de xep miner cap cao len truoc.
     caps = sorted(int(c.get("capGflopsPerSec") or 0) for c in rows[:20] if int(c.get("capGflopsPerSec") or 0) > 0)
     CAP[a] = caps[len(caps) // 2] if caps else 0
+    # 21/12 "G_n toi da nhu ban chinh": cung cap ~14k, kenh chay du luot ~5.4M G_n, dung som ~3.1M. Ghi G_n trung vi cac
+    # kenh PAID gan day cua miner (moi agent) -> miner hay chay du luot duoc thu truoc.
+    gns = sorted(int(c.get("aggregateGn") or 0) for c in rows[:40]
+                 if str(c.get("paymentStatus") or "").upper() == "PAID" and int(c.get("aggregateGn") or 0) > 0)
+    GN[a] = gns[len(gns) // 2] if gns else 0
     why = fork_strict.size_reason(rows)   # 21/12 chu vi: chi qwen3-14B, bo miner cap thap (1 luot/kenh)
     if why:
         print(f"[fork pick] bo {host}: {why}"); return None
@@ -116,6 +121,7 @@ def score(line):
 
 
 CAP = {}                 # 20/12: cap trung vi cua miner (tu FLOPScan)
+GN = {}                  # 21/12: G_n trung vi cac kenh PAID gan day cua miner
 HIGH_CAP = int(os.environ.get("FORK_HIGH_CAP") or 10000)
 
 
@@ -273,7 +279,10 @@ def main():
     # Chi doi THU TU: moi miner van phai qua het kiem tra (luat PAID, cap 0, offer, ready, model) nhu cu.
     pref = preferred()
     got.sort(key=lambda x: (-model_size(x[2]), -(CAP.get(x[2].split()[0], 0) >= HIGH_CAP),
-                            pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+                            -(GN.get(x[2].split()[0], 0) // 1_000_000), pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+    top_gn = [f"{e.split()[1][8:]} {GN.get(e.split()[0], 0) / 1e6:.1f}M" for _, _, e in got[:6] if GN.get(e.split()[0])]
+    if top_gn:
+        print("::notice::fork pick: G_n trung vi/kenh PAID (xep truoc): " + ", ".join(top_gn))
     hc = [e.split()[1][8:] for _, _, e in got if CAP.get(e.split()[0], 0) >= HIGH_CAP]
     if hc:
         print(f"::notice::fork pick: {len(hc)} miner cap cao (>= {HIGH_CAP}) xep truoc (G_n/kenh ~2-4 lan): " + ", ".join(hc[:8]))
