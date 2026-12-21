@@ -4399,3 +4399,14 @@ def test_rpc_post_does_not_retry_other_errors():
         return _Resp(503)
     assert ac._rpc_post_retry_429("https://rpc", {}, 5, sleep=lambda s: 1 / 0, post=post).status_code == 503
     assert len(calls) == 1
+
+
+def test_fork_cli_image_supports_runtime_1014058():
+    """Fork 22/12: testnet runtime 1014058 cần SDK 0.18.0 (CLI v0.1.848); v0.1.825 (SDK 0.17.2) vẫn bị từ chối.
+    Image mặc định và image ghim trong workflow phải là cùng bản v0.1.848, có digest."""
+    import pathlib
+    import flop_direct
+    assert flop_direct.DEFAULT_IMAGE.startswith("ghcr.io/flop-labs/flop-core/cli:v0.1.848@sha256:54ea6337")
+    wf = (pathlib.Path(__file__).parent / ".github" / "workflows" / "agent_cron.yml").read_text(encoding="utf-8")
+    assert f'FLOP_DIRECT_IMAGE: "{flop_direct.DEFAULT_IMAGE}"' in wf
+    assert "cli:v0.1.825@" not in wf
