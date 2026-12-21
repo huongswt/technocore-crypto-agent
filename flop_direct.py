@@ -65,8 +65,9 @@ KEY = "flop_direct"
 # v0.1.772 (fork 16/12; CLI 0.12.2, SDK 0.17.2, runtime-compatibility 1014049 + 1014057, build 16/12 06:43Z, có chữ ký
 # cosign): SDK 0.15.1 của v0.1.650 chỉ nhận 1014049 -> sẽ từ chối khi testnet lên 1014057. releases.json lúc đó vẫn ghi
 # 0.1.650. Đã đối chiếu layer app: mọi cờ CLI agent dùng và computeChannel/connectFlopApi/expireForceOpen còn nguyên.
-DEFAULT_IMAGE = ("ghcr.io/flop-labs/flop-core/cli:v0.1.772"
-                 "@sha256:ec66a69cb3897286150aebc108fd0f2e01f98c24dc7a4bac601d236c1e43d532")
+# v0.1.825 (fork 22/12; build 19/12 17:20Z): testnet lên runtime 1014058, v0.1.772 bị từ chối ("CLI too old").
+DEFAULT_IMAGE = ("ghcr.io/flop-labs/flop-core/cli:v0.1.825"
+                 "@sha256:00c992e7448a339014a51ce3c9c0be72fef39abb4f17406247802679a4563aa5")
 # ESCROW LÀ CHI PHÍ: SDK (compute-channel/session-estimate) ghi "A cooperative spot settle pays the whole escrow
 # to the miner (D-0403), so the escrow is the cost, not a ceiling". Không đặt FLOP_DIRECT_MAX_FLOP -> escrow =
 # minEscrow của offer miner công bố (mức thấp nhất miner nhận), kẹp dưới FLOP_DIRECT_ESCROW_CAP.
