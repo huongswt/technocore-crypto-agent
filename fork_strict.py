@@ -91,8 +91,9 @@ def fetch(miner, get=None, budget_end=None):
 
 
 def _get(url, **q):
-    """Doc tung miner (nhe): 3 lan x 10 s. Kiem suc khoe FLOPScan dung get_retry() (12 lan) -- xem explorer_up()."""
-    for _ in range(3):
+    """Doc tung miner (nhe): 5 lan x 10 s, cach 3 s (21/12: FLOPScan thuong tra loi o lan 2-8; 3 lan x 1 s lam bo het miner
+    tot "khong doc duoc explorer"). Kiem suc khoe FLOPScan dung get_retry() (12 lan) -- xem explorer_up()."""
+    for _ in range(int(os.environ.get("FORK_MINER_READ_TRIES") or 5)):
         try:
             r = requests.get(url, params=q, timeout=TRY_TIMEOUT)
             if r.ok:
@@ -101,7 +102,7 @@ def _get(url, **q):
                     return j
         except (requests.RequestException, ValueError):
             pass
-        time.sleep(1)
+        time.sleep(float(os.environ.get("FORK_MINER_READ_GAP") or 3))
     return None
 
 
@@ -185,7 +186,7 @@ def reason(miner, get=None):
 
 
 MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
-MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 10000)
+MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 6000)   # 21/12: 10000 loai ca antju (cap ~7k, 94% PAID, 1.6-3.3M G_n)
 
 
 def size_reason(rows):

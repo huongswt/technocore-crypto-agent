@@ -33,7 +33,7 @@ def offer_feed():
             except (requests.RequestException, ValueError):
                 pass
     return _FEED["v"]
-TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "15")), 110
+TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "15")), int(os.environ.get("FORK_PICK_BUDGET") or 170)   # 21/12: 110 -> 170 s (doc FLOPScan thu lai lau hon)
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
@@ -41,13 +41,17 @@ T0 = time.time()
 
 
 def get(url, **q):
-    for _ in range(3):
+    # 21/12: FLOPScan chap chon tra loi o lan 2-8, va co luc tra 200 kem {"error": ...} -> truoc day coi la "khong co
+    # kenh" va loai im lang gan het miner (luot 09:30, 11:35: 0 miner). Thu 6 lan cach 3 s, chi nhan JSON hop le.
+    for _ in range(int(os.environ.get("FORK_PICK_READ_TRIES") or 6)):
         if time.time() - T0 > BUDGET: return None
         try:
             r = requests.get(url, params=q, timeout=15)
-            if r.ok: return r.json()
+            if r.ok:
+                j = r.json()
+                if fork_strict.valid(j): return j
         except (requests.RequestException, ValueError): pass
-        time.sleep(1)
+        time.sleep(3)
     return None
 
 
@@ -128,7 +132,12 @@ def snapshot_rank(now=None):
         except (OSError, ValueError):
             j = {}
         fresh = ((now or time.time()) - float(j.get("lastOk") or 0)) / 3600 <= float(os.environ.get("FORK_FALLBACK_SNAPSHOT_H") or 24)
-        _SNAP["v"] = {m["address"]: i for i, m in enumerate(j.get("miners") or []) if fresh and m.get("source") == "explorer"}
+        # 21/12: chi giu miner tra >= SNAP_MIN_PAID (50%) phien 24h. m57/m59/m60.flopmesh (18-20%, ~80% kenh cap 0) bi loi
+        # tu choi ("zero cap") -> FLOPScan loi la bot khong con miner nao; giu antju/anguschen/nordgpu (52-82%).
+        mp = float(os.environ.get("FORK_SNAP_MIN_PAID") or 0.5)
+        ok = [m for m in (j.get("miners") or []) if fresh and m.get("source") == "explorer"
+              and (m.get("paid24h") or 0) >= mp * (m.get("sessions24h") or 1)]
+        _SNAP["v"] = {m["address"]: i for i, m in enumerate(ok)}
     return _SNAP["v"]
 
 

@@ -153,3 +153,19 @@ def test_score_records_median_cap(monkeypatch):
     monkeypatch.setattr(fp.fork_strict, "top_tier", lambda r, n: True)
     got = fp.score(f"{GOOD} m1.example")
     assert got and fp.CAP[GOOD] == 14000 and fp.CAP[GOOD] >= fp.HIGH_CAP
+
+
+def test_snapshot_skips_low_paid_miners(tmp_path, monkeypatch):
+    import json as _j, os as _os
+    snap = {"lastOk": time.time(), "miners": [
+        {"address": "A", "source": "explorer", "paid24h": 900, "sessions24h": 1500},
+        {"address": "B", "source": "explorer", "paid24h": 200, "sessions24h": 1100}]}
+    real_open = open
+    monkeypatch.setattr("builtins.open", lambda p, *a, **k: real_open(tmp_path / "s.json", *a, **k)
+                        if str(p).endswith("fork_prefer_miners.json") else real_open(p, *a, **k))
+    (tmp_path / "s.json").write_text(_j.dumps(snap), encoding="utf-8")
+    fp._SNAP.clear()
+    try:
+        assert fp.snapshot_rank() == {"A": 0}
+    finally:
+        fp._SNAP.clear()

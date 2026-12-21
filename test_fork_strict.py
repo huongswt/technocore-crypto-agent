@@ -114,6 +114,8 @@ def test_size_reason_keeps_only_14b_high_cap():
     import fork_strict as fs
     hi = [{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 14000}] * 10
     lo = [{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 3000}] * 10
+    mid = [{"modelHash": fs.MODEL_14B, "capGflopsPerSec": 7100}] * 10
+    assert fs.size_reason(mid) == ""
     small = [{"modelHash": "0x" + "1" * 64, "capGflopsPerSec": 20000}] * 10
     assert fs.size_reason(hi) == ""
     assert "cap" in fs.size_reason(lo)
