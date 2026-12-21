@@ -555,6 +555,8 @@ jobs:
           FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}
           # RPC đọc nonce ví (gỡ sớm khoản giữ "không rõ kết quả"); trống = testnet.flop.network trên testnet.
           FLOP_DIRECT_RPC_URL: ${{ vars.FLOP_DIRECT_RPC_URL }}
+          # Tự lấy lại cọc kênh hỏng: off = tắt (cọc nằm lại trên chain); trống/on = bật.
+          FLOP_DIRECT_RECOVER: ${{ vars.FLOP_DIRECT_RECOVER }}
           FLOP_DIRECT_RECOVER_FORCE: ${{ vars.FLOP_DIRECT_RECOVER_FORCE }}
           # Chu vi 19/12: uu tien mo phien voi top 20 (fork_rank_miners) da qua moi kiem tra; bien repo (neu dat) van thang
           FLOP_DIRECT_PREFER_MINERS: ${{ vars.FLOP_DIRECT_PREFER_MINERS || steps.pick.outputs.prefer }}
