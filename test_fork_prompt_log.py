@@ -15,7 +15,7 @@ def test_logs_only_the_index(tmp_path):
     out, log = _cap()
     run = pl.wrap(lambda cmd, env, t: (0, "ok", ""), QS, log)
     assert run(["docker", "--miner", "5ABCDEFGHIJ", "--prompt", QS[0] + "\n\nctx"], {"PW": "s3cret"}, 5) == (0, "ok", "")
-    assert "cau #1 " in out[0] and "5ABCDEFG" in out[0] and "nonce" not in out[0] and "s3cret" not in out[0]
+    assert "cau #1 " in out[0] and "nonce" not in out[0] and "s3cret" not in out[0]
 
 
 def test_finds_prompt_in_env_json_and_work_file(tmp_path):
@@ -60,7 +60,7 @@ def test_overlapping_duplicate_gets_another_question(monkeypatch):
     got, out, run = _overlap(monkeypatch, (["x", QS[0] + "\n(as of now)"], {}), (["x", QS[0] + "\n(as of now)"], {}))
     assert got[0][0][1] == QS[0] + "\n(as of now)"
     assert got[1][0][1].endswith("\n(as of now)") and pl.find(got[1][0], QS) not in ([1], [])
-    assert "TRUNG DE #1 -> doi sang" in out[1]
+    assert "TRUNG DE 1 cau -> da doi 1" in out[1]
     run(["x", QS[0]], {}, 0)                       # khong con phien nao chay: giu nguyen
     assert got[2][0] == ["x", QS[0]]
 
@@ -107,3 +107,13 @@ def test_logging_error_never_blocks_the_session():
     out, log = _cap()
     run = pl.wrap(lambda *a: "ran", QS, log)
     assert run(["docker", "-v", "/no/such/dir:/work"], {}, 1) == "ran" and "khong do duoc" in out[0]
+
+
+def test_overlapping_five_question_blocks_are_fully_separated(monkeypatch):
+    """22/12 do duoc: moi phien mang 5 cau (moi luot mot cau)."""
+    qs = [f"Question number {i:03d}?" for i in range(400)]
+    block = json.dumps({"turns": qs[10:15]})
+    got, out, _ = _overlap(monkeypatch, (["n", block], {}), (["n", block], {}), qs)
+    a, b = (json.loads(c[0][1])["turns"] for c in got)
+    assert a == qs[10:15] and len(set(b)) == 5 and not set(a) & set(b) and set(b) <= set(qs)
+    assert "#11-15 " in out[0] and "TRUNG DE 5 cau -> da doi 5" in out[1]

@@ -103,6 +103,13 @@ def _fresh(i, qs, busy):
         (j for j in order if j not in busy), None)
 
 
+def _span(ids):
+    """[292..296] -> '#292-296'; khong lien nhau -> '#1,#9'."""
+    if len(ids) > 1 and ids == list(range(ids[0], ids[0] + len(ids))):
+        return f"#{ids[0]}-{ids[-1]}"
+    return ",".join(f"#{i}" for i in ids[:6])
+
+
 def wrap(once, qs=None, log=print):
     qs = load() if qs is None else qs
 
@@ -113,24 +120,26 @@ def wrap(once, qs=None, log=print):
             env = a[0] if pos else kw.get("env_extra")
             d = describe(cmd, env, qs)
             if d:
-                ids, note = list(d[0]), ""
+                ids, note, swapped, left = list(d[0]), "", 0, 0
                 with _lock:
                     busy, other = set().union(*_live.values()) if _live else set(), len(_live)
                     for i in [x for x in ids if x in busy]:
                         j = _fresh(i, qs, busy | set(ids))
                         if j is None:
-                            note += f", TRUNG DE #{i} (het cau de doi)"
+                            left += 1
                             continue
                         cmd, env = replace(cmd, env, qs[i - 1], qs[j - 1])
                         ids[ids.index(i)] = j
-                        note += f", TRUNG DE #{i} -> doi sang #{j}"
+                        swapped += 1
                     _live[key] = set(ids)
                     _used.update(ids)
+                if swapped or left:
+                    note = f", TRUNG DE {swapped + left} cau -> da doi {swapped}"
                 if pos:
                     a = (env,) + tuple(a[1:])
                 elif "env_extra" in kw:
                     kw["env_extra"] = env
-                log(f"[fork-de] {time.strftime('%H:%M:%S', time.gmtime())}Z cau #{'+'.join(map(str, ids[:4]))} miner {d[1]} "
+                log(f"[fork-de] {time.strftime('%H:%M:%S', time.gmtime())}Z cau {_span(ids)} "
                     f"({other} phien khac dang chay{note})", flush=True)
         except Exception as e:
             cmd, a, kw = cmd0, a0, kw0
