@@ -33,7 +33,7 @@ def offer_feed():
             except (requests.RequestException, ValueError):
                 pass
     return _FEED["v"]
-TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "15")), int(os.environ.get("FORK_PICK_BUDGET") or 170)   # 21/12: 110 -> 170 s (doc FLOPScan thu lai lau hon)
+TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "25")), int(os.environ.get("FORK_PICK_BUDGET") or 170)   # 21/12: 110 -> 170 s (doc FLOPScan thu lai lau hon)
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
@@ -65,10 +65,12 @@ def live(a, host):
         if any(x in slug for x in EXCLUDE_MODELS): return None   # chu vi 16/12: bo het miner qwen3-32B
     except (requests.RequestException, ValueError, AttributeError): return None
     feed = offer_feed()
-    if not feed: return None
+    if not feed: return slug if a in hicap() else None
     offers = [o for o in ((get(feed + "/api/session-offers", miner=a, limit=20) or {}).get("data") or [])
               if (o.get("offer") or {}).get("miner") == a and o.get("minerSignature")]
-    if not offers: return None
+    # 22/12: mailbox chinh hay 503, ban sao FLOPMesh thieu offer cua miner ngoai FLOPMesh -> chi 3/20 miner uu tien lot vao.
+    # Loi bot tu xin offer THANG tu miner (va kiem coc) -> nhom cong suat cao da cham dat thi cho qua buoc nay.
+    if not offers: return slug if a in hicap() else None
     # 19/12 chu vi: coc theo muc miner doi (offer), chi bo miner doi qua tran an toan FLOP_DIRECT_MAX_FLOP.
     try:
         mins = [int((o.get("offer") or {}).get("minEscrow") or 0) / 1e18 for o in offers]
@@ -163,6 +165,16 @@ def bad_for_us():
 
 
 MIN_MODEL_B = float(os.environ.get("FORK_MIN_MODEL_B") or 14)
+
+
+def hicap(path=None):
+    """Tap dia chi nhom cong suat cao (group=hicap) trong fork_prefer_miners.json; loi -> rong."""
+    import json
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_prefer_miners.json")
+    try:
+        return {m["address"] for m in json.load(open(path, encoding="utf-8")).get("miners") or [] if m.get("group") == "hicap"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
 
 
 def preferred(path=None):

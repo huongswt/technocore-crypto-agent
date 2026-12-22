@@ -127,3 +127,18 @@ def test_reads_every_page_when_explorer_caps_at_100():
         seen.append(q["offset"])
         return {"data": data["M"][q["offset"]:q["offset"] + min(100, q["limit"])]}
     assert len(fr.fetch_24h("M", NOW, get=get)) == 950 and seen[:3] == [0, 100, 200]
+
+
+def test_high_capacity_miner_passes_without_public_offer(monkeypatch):
+    """22/12: hop thu offer loi khong duoc loai oan nhom cong suat cao; miner thuong van can offer."""
+    import fork_pick_miners as fp
+
+    class R:
+        def json(self):
+            return {"ready": True, "model_identity": {"registry_model": "Qwen/Qwen3-14B"}}
+    monkeypatch.setattr(fp.requests, "post", lambda *a, **k: R())
+    monkeypatch.setattr(fp, "hicap", lambda: {"HI"})
+    for feed in ("", "https://feed.example"):
+        monkeypatch.setattr(fp, "offer_feed", lambda feed=feed: feed)
+        monkeypatch.setattr(fp, "get", lambda *a, **k: {"data": []})
+        assert fp.live("HI", "h") == "qwen/qwen3-14b" and fp.live("LO", "h") is None
