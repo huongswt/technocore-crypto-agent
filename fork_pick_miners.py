@@ -122,7 +122,7 @@ def score(line):
 
 CAP = {}                 # 20/12: cap trung vi cua miner (tu FLOPScan)
 GN = {}                  # 21/12: G_n trung vi cac kenh PAID gan day cua miner
-HIGH_CAP = int(os.environ.get("FORK_HIGH_CAP") or 10000)
+HIGH_CAP = int(os.environ.get("FORK_HIGH_CAP") or 14000)   # 22/12: 7 luot can cap >= 14k (10M G_n); cap 11.8k chi 3.9M
 
 
 SNAP_ONLY = set()  # 20/12: miner giu nho bang top 20 khi FLOPScan loi o miner do

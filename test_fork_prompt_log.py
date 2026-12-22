@@ -101,6 +101,8 @@ def test_patched_flop_direct_never_overlaps_the_same_question(tmp_path):
                          encoding="utf-8", stdin=subprocess.DEVNULL).stdout
     assert "fork patch: ghi so cau hoi applied" in out
     assert "_run = _fpl.wrap(_run)" in (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
+    assert "fork patch: nghi offer cao 5 phut applied" in out
+    assert 'wait_until=now + 300, wait_why="escrow below offer"' in (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
 
 
 def test_logging_error_never_blocks_the_session():

@@ -331,6 +331,10 @@ patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_w
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',
                                       'g.update(wait_until=now + 600, wait_why="keys import")', 1)])
+# 22/12: miner manh (m45/m50/m51/m53...) dang nhieu offer cung luc (0.45, 1.15, 10 FLOP), doi lien tuc. Gap dung luc chi thay
+# muc 10 -> loi goc bo miner 1 GIO. Chua gui giao dich nao nen khong ton phi: xem lai sau 5 phut.
+patch("nghi offer cao 5 phut", D, [('st.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="escrow below offer")',
+                                   'st.update(wait_until=now + 300, wait_why="escrow below offer")', 1)])
 # 15/12 chu vi chot: tran mot phien 400 FLOP (loi goc chan cung 200). Gan lai hang so o cuoi module: cac ham doc ten
 # toan cuc luc chay nen nhan 400.
 _h = open(D, encoding="utf-8").read()
