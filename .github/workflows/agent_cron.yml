@@ -628,7 +628,7 @@ jobs:
           FLOP_FAUCET_TESTNET_URL: ${{ vars.FLOP_FAUCET_TESTNET_URL }}
           FLOP_FAUCET_TESTNET_GENESIS: ${{ vars.FLOP_FAUCET_TESTNET_GENESIS }}
           # Faucet bận: số lần gửi trong một lượt (trống = 1; 15 = giống máy nhà: 15 x 20s rồi nghỉ ~20 phút).
-          FLOP_FAUCET_BUSY_TRIES: ${{ vars.FLOP_FAUCET_BUSY_TRIES }}
+          FLOP_FAUCET_BUSY_TRIES: ${{ vars.FLOP_FAUCET_BUSY_TRIES || '15' }}  # fork 22/12: mac dinh 15 (chu vi chon 13/12)
           # Fork 14/12: lan GitHub chi gui o phut 14->4 cua chu ky 20 phut (UTC); may nha (flop_claim_loop.py) dung phut 4->14.
           FLOP_FAUCET_CLAIM_WINDOW: ${{ vars.FLOP_FAUCET_CLAIM_WINDOW || '14-4' }}
           # Nội dung AI tuỳ chọn (mặc định TẮT). Trước đây code đọc các biến này nhưng workflow
@@ -667,6 +667,8 @@ jobs:
           grep -E '\[(direct|role)\]' agent_run.log | tail -n 8 | cut -c1-300 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::notice title=direct::$l"; done
           d=$(grep -E '^\[fork-de\]' agent_run.log | tail -n 8 | cut -c1-120 | sed 's/%/%25/g' | paste -sd'|' -) || true
           [ -z "$d" ] || echo "::notice title=fork de::$d"
+          c=$(grep -E '^\[claim\]' agent_run.log | tail -n 3 | cut -c1-140 | sed 's/%/%25/g' | paste -sd'|' -) || true
+          [ -z "$c" ] || echo "::notice title=fork claim::$c"
           rm -f agent_run.log
 
       # Cảnh báo Discord khi run LỖI/outage (NHẸ, gated OFF nếu chưa đặt secret DISCORD_WEBHOOK_URL).
