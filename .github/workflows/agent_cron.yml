@@ -664,7 +664,7 @@ jobs:
         run: |
           [ -f agent_run.log ] || exit 0
           grep -E '\[(direct|role)\]' agent_run.log | tail -n 8 | cut -c1-300 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::notice title=direct::$l"; done
-          d=$(grep -E '^\[fork-de\]' agent_run.log | tail -n 8 | cut -c1-120 | sed 's/%/%25/g' | paste -sd'|' -)
+          d=$(grep -E '^\[fork-de\]' agent_run.log | tail -n 8 | cut -c1-120 | sed 's/%/%25/g' | paste -sd'|' -) || true
           [ -z "$d" ] || echo "::notice title=fork de::$d"
           rm -f agent_run.log
 
