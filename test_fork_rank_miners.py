@@ -99,3 +99,30 @@ def test_picker_outputs_prefer_for_top20(tmp_path, monkeypatch):
     assert 'f.write("prefer=" + ",".join(top_ok)' in src
     wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     assert "vars.FLOP_DIRECT_PREFER_MINERS || steps.pick.outputs.prefer" in wf
+
+
+def test_high_capacity_group_needs_14b_cap_and_paid_rate(monkeypatch):
+    """Chu vi 22/12: miner 14B cap cao, PAID cao vao nhom uu tien du chua du 1000 phien."""
+    import fork_strict
+
+    def mk(cap, paid, model=fork_strict.MODEL_14B, n=60):
+        r = rows(n, n, paid=paid)
+        for x in r:
+            x.update(modelHash=model, capGflopsPerSec=cap, updatedAt=x["openedAt"])
+        return r
+    data = {"FAST": mk(20000, 60), "FASTER_LOWPAID": mk(30000, 42), "SLOW": mk(5000, 60), "FAILS": mk(30000, 20),
+            "OTHER": mk(30000, 60, model="0x" + "1" * 64)}
+    top, ok = fr.rank([(m, m.lower(), "qwen/qwen3-14b") for m in data], NOW, get=fake_get(data))
+    assert ok and top == []
+    got = [x["address"] for x in fr.HICAP]
+    assert got == ["FAST", "FASTER_LOWPAID"]               # 100% truoc 84%; cham / PAID thap / model khac bi loai
+
+
+def test_reads_every_page_when_explorer_caps_at_100():
+    data = {"M": rows(950, 900)}
+    seen = []
+
+    def get(path, **q):
+        seen.append(q["offset"])
+        return {"data": data["M"][q["offset"]:q["offset"] + min(100, q["limit"])]}
+    assert len(fr.fetch_24h("M", NOW, get=get)) == 950 and seen[:3] == [0, 100, 200]

@@ -7,6 +7,8 @@ SilkNodes cam bot doc /api/ -> khong dung. Cac chi so tinh lai tu cung du lieu c
   - phien 24h, so agent khac nhau, Gn/gio (tong aggregateGn kenh PAID / 24), FLOP duoc tra (~85% coc kenh PAID).
 Tieu chuan: chi miner da co trong fork_miner_pool.txt (co endpoint), model >= 14B, khong qwen3-32b,
   >= MIN_SESSIONS (1000) phien trong 24h, so agent khac nhau >= MIN_AGENT_RATIO (80%) so phien.
+Nhom CONG SUAT CAO (chu vi 22/12): qwen3-14B, cap trung vi >= HICAP_MIN (9000), dat bac san cua fork_strict (>= 80% PAID
+  trong 50 kenh hoan tat gan nhat...) -> dung TRUOC nhom duoi day, khong can du 1000 phien.
 Dat -> xep theo Gn/gio, lay toi da TOP (20). Thieu -> bu tu fork_prefer_fallback.txt (khong ha tieu chuan).
 Lich: tu bo qua neu lan thanh cong gan nhat < REFRESH_H (4) gio; loi -> giu danh sach cu, lan sau (30 phut) thu lai.
 """
@@ -28,7 +30,11 @@ MIN_SESSIONS = int(os.environ.get("FORK_RANK_MIN_SESSIONS") or 1000)
 MIN_AGENT_RATIO = float(os.environ.get("FORK_RANK_MIN_AGENT_RATIO") or 0.80)
 MIN_MODEL_B = float(os.environ.get("FORK_MIN_MODEL_B") or 14)
 REFRESH_H = float(os.environ.get("FORK_RANK_REFRESH_H") or 4)
-MAX_PAGES = int(os.environ.get("FORK_RANK_MAX_PAGES") or 20)   # 200 kenh/trang -> toi da 4000 kenh/miner
+PAGE = 100                                                     # 22/12: explorer chi tra toi da 100 kenh/trang (xin 200 -> sot nua so kenh)
+MAX_PAGES = int(os.environ.get("FORK_RANK_MAX_PAGES") or 40)   # -> toi da 4000 kenh/miner
+HICAP_MIN = int(os.environ.get("FORK_RANK_HICAP_MIN") or os.environ.get("FORK_MIN_CAP") or 9000)
+HICAP_TOP = int(os.environ.get("FORK_RANK_HICAP_TOP") or 20)
+HICAP = []                                                     # rank() ghi nhom cong suat cao vao day
 BUDGET = float(os.environ.get("FORK_RANK_BUDGET_SEC") or 1500)
 DAY_MS = 24 * 3600 * 1000
 T0 = time.time()
@@ -87,7 +93,7 @@ def fetch_24h(miner, now_ms, get=_get):
     """Kenh 24h qua cua miner, hoac None neu doc khong du (explorer loi / het ngan sach)."""
     rows = []
     for page in range(MAX_PAGES):
-        j = get("compute-channels", miner=miner, limit=200, offset=page * 200)
+        j = get("compute-channels", miner=miner, limit=PAGE, offset=page * PAGE)
         if j is None:
             return None
         d = j.get("data") or []
@@ -115,6 +121,19 @@ def qualifies(s):
     return s["sessions24h"] >= MIN_SESSIONS and s["agentRatio"] >= MIN_AGENT_RATIO
 
 
+def hicap_entry(rows, now_ms):
+    """{cap, paidRate50} neu miner 14B cong suat cao va dat bac san PAID; khong -> None."""
+    import fork_strict
+    if not rows or fork_strict.size_reason(rows):
+        return None
+    caps = sorted(int(r.get("capGflopsPerSec") or 0) for r in rows[:20] if int(r.get("capGflopsPerSec") or 0) > 0)
+    cap = caps[len(caps) // 2] if caps else 0
+    if cap < HICAP_MIN:
+        return None
+    rate, _ = fork_strict.judge(rows, now_ms)
+    return None if rate is None else {"cap": cap, "paidRate50": round(rate, 2)}
+
+
 def rank(cands, now_ms, get=_get):
     """(top, read_ok): top = [{address, host, ...stats}] dat chuan, xep Gn/gio giam dan, toi da TOP.
     read_ok False neu qua nua so miner khong doc duoc (explorer loi) -> nguoi goi giu danh sach cu."""
@@ -122,14 +141,20 @@ def rank(cands, now_ms, get=_get):
     with ThreadPoolExecutor(int(os.environ.get("FORK_RANK_WORKERS") or 8)) as ex:
         all_rows = list(ex.map(lambda c: fetch_24h(c[0], now_ms, get=get), cands))
     ok, good, failed = 0, [], 0
+    HICAP.clear()
     for (a, host, slug), rows in zip(cands, all_rows):
         if rows is None:
             failed += 1
             continue
         ok += 1
         s = stats(rows)
+        h = hicap_entry(rows, now_ms)
+        if h:
+            HICAP.append(dict(address=a, host=host, model=slug, source="explorer", group="hicap", **h, **s))
         if qualifies(s):
             good.append(dict(address=a, host=host, model=slug, source="explorer", **s))
+    HICAP.sort(key=lambda x: (x["paidRate50"] < 0.90, -x["cap"]))      # >= 90% PAID truoc, roi cap giam dan
+    del HICAP[HICAP_TOP:]
     good.sort(key=lambda x: -x["gnPerHour"])
     return good[:TOP], (ok > 0 and failed <= len(cands) // 2)
 
@@ -183,13 +208,14 @@ def main():
         print(f"::warning::fork rank: explorer loi -> giu danh sach cu ({len(state['miners'])} miner), thu lai sau 30 phut")
         return 0
     n_good = len(top)
-    miners = pad(top, load_fallback(), cands)
+    hi = {x["address"] for x in HICAP}
+    miners = list(HICAP) + [m for m in pad(top, load_fallback(), cands) if m["address"] not in hi]
     state = {"lastOk": now_s, "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now_s)),
              "criteria": {"minSessions24h": MIN_SESSIONS, "minAgentRatio": MIN_AGENT_RATIO, "minModelB": MIN_MODEL_B,
-                          "top": TOP}, "qualified": n_good, "miners": miners}
+                          "top": TOP}, "qualified": n_good, "highCap": len(HICAP), "miners": miners}
     json.dump(state, open(OUT, "w", encoding="utf-8"), indent=1)
-    print(f"::notice::fork rank: {n_good} miner dat chuan / {len(cands)} ung vien, them {len(miners) - n_good} tu du phong: "
-          + ", ".join(m["host"].split(".")[0] for m in miners[:TOP]))
+    print(f"::notice::fork rank: {len(HICAP)} miner cong suat cao (cap >= {HICAP_MIN}), {n_good} miner dong phien / {len(cands)} ung vien: "
+          + ", ".join(m["host"].split(".")[0] for m in miners))
     return 0
 
 
