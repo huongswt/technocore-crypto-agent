@@ -244,6 +244,13 @@ def _fork_sweep_wrap(_orig):
                         print(f"::notice title=fork sweep::pending {str(p['channel'])[:12]} rec_tries={p.get('rec_tries')} "
                               f"rec_tx={str(p.get('rec_tx') or '')[:12]} rec_at={p.get('rec_at')} err={str(p.get('error') or '')[:40]}")
             todo, seen = [], []
+            # 22/12: phi hoan that = 1.39 FLOP/kenh o he so 100x (do bang payment_queryInfo) -> chi doi khi coc > phi, khong thi lo.
+            try:
+                _ff = kw.get("fee_fn")
+                _rf = Decimal(str(_ff())) / fee_per_mult() * REFUND_PER_MULT if _ff else None
+            except Exception:
+                _rf = None
+            dear = 0
             for r in rows:
                 if not (isinstance(r, dict) and r.get("paymentStatus") == "LOCKED" and r.get("status") == "open"
                         and now - int(r.get("openedAt") or 0) // 1000 > 3 * 3600):
@@ -255,10 +262,15 @@ def _fork_sweep_wrap(_orig):
                     print(f"::notice title=fork sweep::kenh {cid[:12]} van LOCKED sau 4/4 lan lay lai — can nguoi xem")
                 if not cid or cid in pend or t[0] >= 4 or now - t[1] < 3600:
                     continue
+                if _rf is None or Decimal(int(r.get("escrow") or 0)) / 10 ** 18 <= _rf:
+                    dear += 1                     # khong biet phi / phi dat hon coc: hoan, khong tinh vao 4 lan thu
+                    continue
                 sw[cid] = [t[0] + 1, now]
                 todo.append(cid)
                 log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
             g["fork_sweep"] = sw
+            if dear:
+                print(f"::notice title=fork sweep::hoan lay lai {dear} kenh: phi hoan ~{_rf if _rf is None else round(_rf, 2)} FLOP dat hon coc")
             if seen and not todo:
                 print("::notice title=fork sweep::kenh LOCKED cu chua toi luot: " + ", ".join(seen[:4]))
             if todo:
