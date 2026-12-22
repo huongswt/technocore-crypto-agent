@@ -34,6 +34,8 @@ PAGE = 100                                                     # 22/12: explorer
 MAX_PAGES = int(os.environ.get("FORK_RANK_MAX_PAGES") or 40)   # -> toi da 4000 kenh/miner
 HICAP_MIN = int(os.environ.get("FORK_RANK_HICAP_MIN") or os.environ.get("FORK_MIN_CAP") or 9000)
 HICAP_TOP = int(os.environ.get("FORK_RANK_HICAP_TOP") or 20)
+MAX_ESCROW = float(os.environ.get("FORK_RANK_MAX_ESCROW") or 1.15)   # coc co dinh cua fork (chu vi 22/12)
+MIN_CHEAP = 5                                                  # can >= 5 kenh PAID gan day coc <= MAX_ESCROW: miner chi nhan 2-20 FLOP thi bo
 HICAP = []                                                     # rank() ghi nhom cong suat cao vao day
 BUDGET = float(os.environ.get("FORK_RANK_BUDGET_SEC") or 1500)
 DAY_MS = 24 * 3600 * 1000
@@ -129,6 +131,9 @@ def hicap_entry(rows, now_ms):
     caps = sorted(int(r.get("capGflopsPerSec") or 0) for r in rows[:20] if int(r.get("capGflopsPerSec") or 0) > 0)
     cap = caps[len(caps) // 2] if caps else 0
     if cap < HICAP_MIN:
+        return None
+    cheap = sum(str(r.get("paymentStatus")).upper() == "PAID" and int(r.get("escrow") or 0) <= (MAX_ESCROW + 0.01) * 1e18 for r in rows[:300])
+    if cheap < MIN_CHEAP:
         return None
     rate, _ = fork_strict.judge(rows, now_ms)
     return None if rate is None else {"cap": cap, "paidRate50": round(rate, 2)}

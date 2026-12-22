@@ -112,6 +112,7 @@ def test_high_capacity_group_needs_14b_cap_and_paid_rate(monkeypatch):
         return r
     data = {"FAST": mk(20000, 60), "FASTER_LOWPAID": mk(30000, 42), "SLOW": mk(5000, 60), "FAILS": mk(30000, 20),
             "OTHER": mk(30000, 60, model="0x" + "1" * 64)}
+    data["PRICEY"] = [dict(x, escrow=str(10 * 10 ** 18)) for x in mk(30000, 60)]      # chi nhan coc 10 FLOP
     top, ok = fr.rank([(m, m.lower(), "qwen/qwen3-14b") for m in data], NOW, get=fake_get(data))
     assert ok and top == []
     got = [x["address"] for x in fr.HICAP]

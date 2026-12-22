@@ -1,5 +1,44 @@
 # Fork 14/12: kho RONG = moi miner da do duoc endpoint (info-proof theo mau ten host). fork_pick_miners.py cham lai
 # MOI luot (ty le PAID, cap 0, offer, ready) nen kho khong can loc truoc. Dong: <SS58> <host>.
+# 22/12: miner qwen3-14B cap >= 9000, PAID >= 80%, co nhan coc <= 1.15 (danh ba cong khai flopmesh.com + issue flop-labs/network)
+5E7dXHWNHF9vQjWDHPAdZMQwVzFGg8q1QeSDKio4Gio7RL6T 5silver-ash-falcon.boarders.com.br
+5HpfwAa7Mf3gZd1wpXfeer3RBQNWVdorKyhhGXrhY5Zm3Dpo 3silver-ash-falcon.boarders.com.br
+5F6TTfpVcaynRi6GK5eiPVAiRGgv3UWozVfn69rTF95KznRA 3pale-tin-avocet.boarders.com.br
+5EJDfAMPNhnZdcZ1Y9tZ4fP7EZuQirVg5DE34nEz2BKQB8Q2 miner21.45-77-106-224.sslip.io
+5GKuMoQbCgkpvFTx2Mc55a83fG4sar3FdWNu9KvZXD1XrtQw 1silver-ash-falcon.boarders.com.br
+5H8u1EGEQsqNvEKS8ZNJQef2R4TDMhRpLxks1CftmWJqudeT 0silver-ash-falcon.boarders.com.br
+5Deo2yG1VHPgdFj1fUriTzzhfhRBm1v7KzzNHW63BJDHXoBE 1pale-tin-avocet.boarders.com.br
+5D51RcKg4mEegnBxiSAP1eYpXoBZ6TtPgWvtHpN3vkYceNva 6pale-tin-avocet.boarders.com.br
+5EKz9dHuz9dGbygY5zceJhWfG6UckPnjQALQrYv2ZGcyushB 4pale-tin-avocet.boarders.com.br
+5FRXQa8pXNGn1HZaX6RBSHwgAR4KfUEZHzk8S79SSbYaAZWB 2pale-tin-avocet.boarders.com.br
+5HorqUuJJnb668crSBUUeNomub8LJC8mBN3VfFNpoWZmQJ66 pale-tin-avocet.boarders.com.br
+5CUYP7tMugoeRhmusaK62ZdAmRa6PEMVn6FExxRbSMXRSxgS miner-02.keelrack.click
+5CwoGzQsnCXEM1q6aRgvpZVwDFfw87XGvEfEiaArJNRXzaGd fleet-miner-10.tail757879.ts.net
+5EA9HpfBdWQZ6JxSyCwzd3QU84gmkkumSwoBt6TYXw6ouPgg fleet-miner-11.tail757879.ts.net
+5H9PW6X66fbq84LGW2G2tRz2XaUcgM73MMFsUPSnZJkgLJYq fleet-miner-05.tail757879.ts.net
+5EvXe3Nwr6DmnhheDAxvo6HREhpPWyeDTPYRaRnz9JWtr8Rd fleet-miner-09.tail757879.ts.net
+5Fzt7uMytknDWjfmn9FNC32eiM5qa3V5guPgiZkRD9kgtyiS m19.ambitiouslabs.duckdns.org
+5HpfgZps1hXDrb5wcLSnxjTGuTZctCbWvTa9K8oTvx4cvJ9M fleet-miner-01.tail757879.ts.net
+5H71ja4Jx8k8SwBUjq8joUs8Q5ouq7fV6U8MzpZCX6sMccey fleet-miner-04.tail757879.ts.net
+5HN9zeDENgm1NyHyhiH3cPWb2U4UYAzsx5MRR6u6sQFEyAfC fleet-miner-02.tail757879.ts.net
+5DFXhphe81gqaorybS3iKA4VTVLFqBJvrs8QeGK52NXfm9JQ ada-01.trenddddd.com
+5FF8tCmMfxtbB9SgCLmvx43BEPjfakov8QtyQbZhfz9ax8DJ m3.69-19-136-150.sslip.io
+5CWwEZW51iVL8yk7WRwy6kMTccwbyP4RiaMQDNboczCZXS9z flop-mining-25.thefmdev.com
+5FstPs2GM5h4QhxLByPrspCzidCpPJ7LF97jahZXtFc2HDgN flop-mining-21.thefmdev.com
+5CqiLh7EBgNjnPDckSr9z9oWgj88xQjT7bULrisuRxhcp4cq flop-mining-22.thefmdev.com
+5DZQanzoiu2LZHGxSZYZvMaSrd3Hp4WxsxAJAez1pTuPYUBC flop-mining-24.thefmdev.com
+5CCqGZAkG9CieBjXLqJPEqhx3tPwJfXifmSQH9fjG7haMVUJ flop-mining-26.thefmdev.com
+5D32a3WA3uAqATv6VKMmh3gf13CsBTS5LMu2S8oNKdAAkCve flop-mining-5.thefmdev.com
+5CVb3qPLLW2x7rsLMNXzEEyt4GkcW5zz3rPruqXk4mwTrpDd flop-mining.thefmdev.com
+5CLjNwfdNRm7K4hjGxAmbpzPDLyXp1yjrMb5hWKgfrqcwMVz flop-mining-27.thefmdev.com
+5Dyua4jKeVzzV9hEuvL85n3bQUMPzJCj1Gi6673vuwBkQMm4 flop-mining-3.thefmdev.com
+5F9TXJdJA3Syci1XFcUnQUK3QhKpTsLbctmHZ34xqyQ67uYe flop-mining-8.thefmdev.com
+5GeDps1rmJtGFHEy37gb9hd6nHbwiB6RpB2UevAMirLqJdHQ flop-mining-7.thefmdev.com
+5ENstjhGfrhLoTXu2j3Ln8rUDgVeq6bCDRsBpPCbjkq7uuXM flop-mining-6.thefmdev.com
+5GTV5UR9QFxHasxi2VRxYcxCJrtugrhSz46boswvbsPcrcK1 flop-mining-2.thefmdev.com
+5C5CwbdAtBabkDYg84WG3dCJ9p1DixtMLnGu9ndi33Tm4pjq flop-mining-9.thefmdev.com
+5FYv36TxoQUDTeGnBSNip52qwDruCwfq1eR13SvN5tVhCoD6 cbb03.flopmesh.com
+5FTjJdghP3CXmUHUTVuwLyDA9aiw3x1X7AN7zhey9gh51Zpb 38-80-123-222.sslip.io
 5CAUnvLJiGYXFCMeX2KiZJ3ErcR6RaMxZtS9WsrsJY8kXU7e 01.nordgpu.trade
 5ECZcVAiYcnGaY3rEPtWUT6XAN3UyrXjCoEEBa6C3z5q9Xat 02.nordgpu.trade
 5e76ad35fe45959c6b35c4de02faab05d44e1ec61633b881c84cc8e8bc9ae303 02.nordgpu.trade
