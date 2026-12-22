@@ -71,3 +71,12 @@ def test_rich_wallet_100x(monkeypatch):   # chu vi 18/12 13:40
     importlib.reload(f)
     monkeypatch.setattr(f, "read_balance", lambda: Decimal("113"))
     assert 99.9 <= f.fee_cap_mult() <= 100.1
+
+
+def test_reserve_notice_states_current_escrow_rule(capsys):
+    """22/12: dong log cu ghi 'coc 1 FLOP, toi da 1.5' — luat chot la coc theo offer, san 0.1, tran 1.25."""
+    from decimal import Decimal
+    import fork_fee_mode
+    fork_fee_mode.write_reserve(Decimal(100))
+    out = capsys.readouterr().out
+    assert "tran 1.25" in out and "toi da 1.5" not in out
