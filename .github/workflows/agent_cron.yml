@@ -163,7 +163,7 @@ jobs:
           FORK_FEE_PCT: ${{ vars.FORK_FEE_PCT || '0.22' }}
           # Chu vi 18/12 22:50 "phi mang dat len 100": vi > 50 FLOP -> tran 100x (phi mo ~1.1 FLOP); vi <= 50 -> 20x.
           FORK_FEE_PCT_RICH: ${{ vars.FORK_FEE_PCT_RICH || '1.10' }}
-          FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '10' }}  # chu vi 21/12: vi > 10 FLOP -> tran phi 100x
+          FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '7.5' }}  # chu vi 23/12: vi > 7.5 FLOP (truoc: 10) -> tran phi 100x
         run: python fork_fee_mode.py
       - name: Fork - faucet cap gate
         continue-on-error: true
@@ -526,7 +526,7 @@ jobs:
           # Fork 09/12 (chủ ví chốt): luôn giữ lại 1 FLOP trong ví -> 10 FLOP faucet = khoảng 18 phiên 0.5 FLOP.
           # Fork 12/12 toi (chu vi chot): luc nao cung chua 5 FLOP trong vi. 15/12: chua = 5 + phi mo + phi lay lai coc,
           # tinh theo he so phi o buoc "Fork - CLI or SDK by fee" (FORK_FEE_RESERVE); coc mot phien 4..400 FLOP.
-          FLOP_DIRECT_FEE_RESERVE: ${{ env.FORK_FEE_RESERVE || '8.6' }}
+          FLOP_DIRECT_FEE_RESERVE: ${{ env.FORK_FEE_RESERVE || '6.4' }}
           # Phí mạng theo độ tắc: phí mở kênh ước tính > FEE_MAX (mặc định 0.3 FLOP; 0 = không chờ) thì chờ lượt sau,
           # tối đa FEE_WAIT_H giờ (mặc định 16) kể từ lúc ví có tiền; FEE_PER_MULT = FLOP phí mỗi đơn vị hệ số (0.011).
           FLOP_DIRECT_FEE_MAX: ${{ vars.FLOP_DIRECT_FEE_MAX }}

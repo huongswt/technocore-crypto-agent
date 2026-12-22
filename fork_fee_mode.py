@@ -7,7 +7,7 @@ Doc TransactionPayment.NextFeeMultiplier qua RPC (chi doc storage, khong ton phi
   - doc loi / script loi     -> <SDK_CAP> (giu nhu cu, khong mat luot).
 """
 import os, sys
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 import requests
 
 KEY = "0x3f1467a096bcd71a5b6a0c8155e208103f2edf3bdf381debe331ab7446addfdc"
@@ -40,6 +40,7 @@ def write(val):
 
 KEEP = Decimal(os.environ.get("FORK_KEEP_FLOP") or "5")
 OPEN_PER_MULT, REFUND_PER_MULT = Decimal("0.011"), Decimal("0.015")   # do 04/12 (flop_direct.py)
+CORE_OPEN_PER_MULT = Decimal("0.0099")   # phi mo loi private tu chua (do 22/12)
 
 
 def escrow():
@@ -51,7 +52,7 @@ def escrow():
 
 
 WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
-RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "10")
+RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "7.5")
 
 
 def read_balance():
@@ -149,9 +150,11 @@ def hold_sessions():
 
 def reserve(m):
     """15/12 chu vi chot: coc mot phien = so du - 5 FLOP giu lai - phi mo kenh - phi lay lai coc phong khi loi.
-    Phan chua = 5 + phi mo x1.25 + phi lay lai x1.5 (he so co the tang giua luc doc va luc gui); doc loi -> tinh theo 100x."""
+    22/12 chu vi "cho mo toi 7,5": bo khoan chua phi lay lai (phi hoan 1.39 FLOP o 100x > coc 1.15, khong dung toi). Loi bot
+    TU tru them phi mo ~0.0099 x he so (dong "da chua 1000000.99") -> o day chi chua phan bien: tong = 5 + phi mo x1.25.
+    O 100x: chua 5.39, mo duoc khi vi >= ~7.53, sau khi mo con >= 5. Doc loi -> tinh theo 100x."""
     m = m if m is not None else Decimal(100)
-    return (KEEP + OPEN_PER_MULT * m * Decimal("1.25") + REFUND_PER_MULT * m * Decimal("1.5")).quantize(Decimal("0.01"))
+    return (KEEP + (OPEN_PER_MULT * Decimal("1.25") - CORE_OPEN_PER_MULT) * m).quantize(Decimal("0.01"), rounding=ROUND_UP)
 
 
 def write_reserve(m):
@@ -161,7 +164,7 @@ def write_reserve(m):
         with open(out, "a", encoding="utf-8") as f:
             f.write(f"FORK_FEE_RESERVE={r}\n")
     hs = ('%.0fx' % m) if m is not None else 'khong ro'
-    print(f"::notice::fork coc: chua {r} FLOP (giu {KEEP} + phi mo + phi lay lai o he so {hs}); coc co dinh 1.15 FLOP/kenh, toi da 7 luot (chu vi 22/12)")
+    print(f"::notice::fork coc: chua {r} FLOP (giu {KEEP} + bien phi mo o he so {hs}; loi tu chua phi mo); coc co dinh 1.15 FLOP/kenh, toi da 7 luot (chu vi 22/12)")
 
 
 def main():
