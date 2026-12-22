@@ -79,4 +79,4 @@ def test_reserve_notice_states_current_escrow_rule(capsys):
     import fork_fee_mode
     fork_fee_mode.write_reserve(Decimal(100))
     out = capsys.readouterr().out
-    assert "tran 1.25" in out and "toi da 1.5" not in out
+    assert "co dinh 1.15" in out and "toi da 1.5" not in out

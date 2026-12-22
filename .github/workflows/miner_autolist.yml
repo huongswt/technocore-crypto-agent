@@ -73,16 +73,16 @@ jobs:
         if: env.HAS_CORE == 'true'
         env:
           FLOP_DIRECT_MINERS: ${{ vars.FLOP_DIRECT_MINERS }}
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # fork: cung tran coc voi agent
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}  # fork: cung tran coc voi agent
           # Cỡ phiên agent đang chạy: thiếu thì chấm theo mặc định (đề 100 KB) và nhận cả miner agent sẽ loại vì suất thấp.
-          # Fork: cung mac dinh voi agent_cron.yml (5 luot, 120 KB, lich su 256 token, kenh 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FLOP_DIRECT_TURNS || '5' }}
+          # Fork: cung mac dinh voi agent_cron.yml (15 luot, 120 KB, lich su 256 token, kenh 1200 s).
+          FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '15' }}
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
           FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS || '256' }}
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES || '120000' }}
-          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FLOP_DIRECT_TIMEOUT_SEC }}
+          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '2600' }}
           FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}
-          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FLOP_DIRECT_ESCROW_FROM_OFFER || 'on' }}
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'off' }}
           FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE || 'off' }}  # fork: giong agent (luat miner o fork_strict)
           FLOP_DIRECT_AUTO_TOTAL: ${{ vars.FLOP_DIRECT_AUTO_TOTAL }}
           FLOP_DIRECT_AUTO_DENY: ${{ vars.FLOP_DIRECT_AUTO_DENY }}

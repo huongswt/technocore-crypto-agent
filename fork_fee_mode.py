@@ -161,7 +161,7 @@ def write_reserve(m):
         with open(out, "a", encoding="utf-8") as f:
             f.write(f"FORK_FEE_RESERVE={r}\n")
     hs = ('%.0fx' % m) if m is not None else 'khong ro'
-    print(f"::notice::fork coc: chua {r} FLOP (giu {KEEP} + phi mo + phi lay lai o he so {hs}); coc = muc miner doi trong offer (san 0.1, tran 1.25 FLOP; voucher theo compute)")
+    print(f"::notice::fork coc: chua {r} FLOP (giu {KEEP} + phi mo + phi lay lai o he so {hs}); coc co dinh 1.15 FLOP/kenh, toi da 15 luot (chu vi 22/12)")
 
 
 def main():
