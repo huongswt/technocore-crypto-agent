@@ -109,6 +109,7 @@ def test_workflow_long_channel_settings():
         assert "FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}" in f
     assert "FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '4300' }}" in wf and "timeout-minutes: 80" in wf
     assert 'FORK_MIN_SESSION: "1.15"' in wf
+    assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf
 
 
 def test_normal_pick_also_marks_verified_miners_for_pre_session_check():
