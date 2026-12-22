@@ -34,7 +34,7 @@ jobs:
     # `lockfiles` trong CI kiểm sẵn trên 26.04 để đổi có chủ đích khi muốn.
     runs-on: ubuntu-24.04
     # Run thường ~1–2 phút; lượt có phiên MUA TRỰC TIẾP chờ miner settle tới FLOP_DIRECT_RUN_BUDGET_SEC
-    # (gốc: trần 3000 s, timeout 65 phút). Mặc định GitHub là 6 GIỜ: một run treo sẽ giữ hàng đợi `concurrency`.
+    # (gốc: trần 3400 s, timeout 72 phút). Mặc định GitHub là 6 GIỜ: một run treo sẽ giữ hàng đợi `concurrency`.
     # Fork: offer m50 co maxDuration 3600 s -> phien can ~63 phut an toan (FLOP_DIRECT_RUN_BUDGET_SEC=4200).
     timeout-minutes: 80
     env:

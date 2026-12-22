@@ -33,8 +33,9 @@ patch("canh phi", D, [("if high and (now - since < wait_max or recent_ok) and wa
                        "if high and watch_s > 0 and raw is not None and not late:", 1)])
 # 12/12: ban goc doi tran thanh hang DIRECT_BUDGET_MAX_SEC = 2400.0 (#387), 13/12 len 2700.0 (#392); fork giu 4500 s
 # (timeout job 80 phut).
-# 21/12 ban goc len 3000.0 (#413).
-patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 3000.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
+# 21/12 ban goc len 3000.0 (#413), 22/12 len 3400.0 (#415).
+patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 3400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
+      [("DIRECT_BUDGET_MAX_SEC = 3000.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 2700.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 2400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [('min(1080.0, _env_float("FLOP_DIRECT_RUN_BUDGET_SEC"',
