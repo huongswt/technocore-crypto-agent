@@ -173,6 +173,20 @@ if all(x in _d for x in ("def _run(", "def last_json(", "_RPC_DOWN_MARKERS")) an
     print("fork patch: CLI hai RPC applied")
 else:
     print("::warning title=Fork patch::CLI hai RPC: khong tim thay ham chay CLI — bo qua")
+# 22/12: ghi so thu tu cau hoi moi phien (chi doc, xem fork_prompt_log.py) — kiem hai phien song song co trung de.
+_d = open(D, encoding="utf-8").read()
+if "def _run(" in _d and "fork_prompt_log" not in _d:
+    open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + """
+
+try:
+    import fork_prompt_log as _fpl
+    _run = _fpl.wrap(_run)
+except Exception as _e:
+    print(f"::warning::fork prompt log: {_e!r}")
+""")
+    print("fork patch: ghi so cau hoi applied")
+else:
+    print("::warning title=Fork patch::ghi so cau hoi: khong thay ham _run — bo qua")
 # 14/12: phien 6.06 FLOP mo 12/12 11:15 van LOCKED/open 40+ gio — bot mat dau (khong trong pending) nen khong bao gio
 # gui timeout. Ban va theo cho trong ham bi loi rieng doi cau truc ("khong tim thay cho va" moi luot) -> gio GOI BOC
 # run_step o cuoi file: sau luot chinh, quet explorer, kenh cua vi con LOCKED/open qua 3 gio -> recover_channels
