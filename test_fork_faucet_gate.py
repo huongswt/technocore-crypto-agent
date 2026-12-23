@@ -1,7 +1,9 @@
 """Fork 14/12: cong han muc faucet — khong bao gio xin khi 24h con thieu cho khoan 2 x da chi."""
+import pytest
 import fork_faucet_gate as g
 
 D = 86400
+CHAIN_GRANTS = g.chain_grants
 W = g.WALLET
 FAUCET = "5FaucetSigner"
 
@@ -16,6 +18,13 @@ def ch(ts, escrow, status):
 
 
 # --- hold_until ---------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def _no_chain(monkeypatch, tmp_path):
+    monkeypatch.setattr(g, "wallet_mark", lambda back=0: None)
+    monkeypatch.setattr(g, "_state_file", lambda: str(tmp_path / "state.json"))
+    monkeypatch.setattr(g, "chain_grants", lambda now: None)
+
+
 def test_case_14_12_holds():
     # da nhan 991 FLOP trong 24h, da chi 102 -> du kien 204: phai GIU toi khi du cho
     gr = [(0, 15), (7500, 29), (14000, 57), (23000, 113), (30000, 225), (38000, 448), (44000, 104)]
@@ -191,3 +200,51 @@ def test_refresh_cap_reads_limits(monkeypatch):
         def json(self): return {"agent": {"rolling24HourCapFlop": 100}}
     assert g.refresh_cap(get=lambda *a, **k: R()) == 100.0
     assert g.hold_until(0, [(0, 95.0)], 10.0, wait_max=0) is not None
+
+
+# --- 23/12: explorer loi nhung vi chua doi -> dung lai so da doc -----------------
+def test_state_reused_only_while_wallet_unchanged(monkeypatch):
+    now, mark, live = 9e5, ["A"], [([(now0, 10.0)], 5.75) for now0 in (8e5,)][0]
+    monkeypatch.setattr(g, "wallet_mark", lambda back=0: mark[0])
+    monkeypatch.setattr(g, "read_state", lambda n: live)
+    assert g.state(now) == live
+    monkeypatch.setattr(g, "read_state", lambda n: None)          # explorer sap
+    assert g.state(now + 600) == live
+    assert g.state(now + g.STATE_MAX) is None                     # qua cu
+    mark[0] = "B"                                                 # vi vua nhan / chi
+    assert g.state(now + 600) is None
+    mark[0] = None                                                # RPC cung sap -> GIU
+    assert g.state(now + 600) is None
+
+
+def test_state_not_saved_when_wallet_just_changed(monkeypatch):
+    monkeypatch.setattr(g, "wallet_mark", lambda back=0: "cu" if back else "moi")
+    monkeypatch.setattr(g, "read_state", lambda n: ([], 1.0))
+    assert g.state(100.0) == ([], 1.0)
+    monkeypatch.setattr(g, "read_state", lambda n: None)
+    assert g.state(200.0) is None                                 # explorer co the chua kip -> khong tin so cu
+
+
+def _chain(events):
+    """events: {khoi: (them nonce, them so du)} -> ham doc (nonce, so du) tai mot khoi."""
+    return lambda b: (sum(n for k, (n, _) in events.items() if k <= b), round(50 + sum(x for k, (_, x) in events.items() if k <= b), 6))
+
+
+def test_chain_grants_finds_every_grant():
+    ev = {40000: (0, 10.0), 45000: (1, -2.317), 52000: (0, 11.0), 52010: (1, -2.317), 60000: (1, -1.02), 61000: (0, 1.15)}
+    got = CHAIN_GRANTS(1e6, read=_chain(ev), head=70000, stamp=lambda b: 1e6 - (70000 - b) * 1.6)
+    assert [round(a, 1) for _, a in got] == [10.0, 11.2]          # lenh mo va hoan coc khong bi tinh la faucet
+    assert abs(got[0][0] - (1e6 - 30000 * 1.6)) < 60
+
+
+def test_chain_grants_unknown_when_incomplete():
+    def bad(b): raise ValueError("rpc")
+    assert CHAIN_GRANTS(1e6, read=bad, head=70000, stamp=lambda b: 0) is None
+    assert CHAIN_GRANTS(1e6, read=_chain({}), head=70000, stamp=lambda b: 1e6 - 3600) is None   # chua du 24 gio
+
+
+def test_read_state_falls_back_to_chain(monkeypatch):
+    monkeypatch.setattr(g, "explorer_grants", lambda now: None)
+    monkeypatch.setattr(g, "chain_grants", lambda now: [(1000, 10.0)])
+    monkeypatch.setattr(g, "_get", lambda p, q: {"data": [ch(2000, 1.15, "PAID"), ch(500, 1.15, "PAID")]})
+    assert g.read_state(5000) == ([(1000, 10.0)], 1.15)

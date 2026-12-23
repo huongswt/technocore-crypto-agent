@@ -63,8 +63,8 @@ def _get(path, params):
     return None
 
 
-def read_state(now):
-    """(grants 24h+, da chi tu lan cap gan nhat) doc tu explorer; None neu khong doc duoc."""
+def explorer_grants(now):
+    """[(giay, FLOP)] nhan tu faucet trong 24h+ theo explorer; None neu khong doc duoc / chua doc het 24 gio."""
     import flop_agent_claim as fac
     txs, off = [], 0
     while off <= 300:
@@ -75,11 +75,19 @@ def read_state(now):
         txs += rows
         ts = [int(t.get("timestamp") or 0) // 1000 for t in rows if isinstance(t, dict)]
         if len(rows) < 50 or (ts and min(ts) < now - DAY):
-            break
+            return [(g["ts"], g["amount"]) for g in fac.incoming_grants(txs, WALLET) if g["amount"] >= 1]
         off += 50
-    else:
-        return None      # chua doc het 24 gio giao dich -> khong biet du han muc -> GIU
-    grants = [(g["ts"], g["amount"]) for g in fac.incoming_grants(txs, WALLET) if g["amount"] >= 1]
+    return None      # chua doc het 24 gio giao dich -> khong biet du han muc -> GIU
+
+
+def read_state(now):
+    """(grants 24h+, da chi tu lan cap gan nhat); None neu khong doc duoc. Explorer hong -> doc so du tren chain."""
+    grants = explorer_grants(now)
+    if grants is None:
+        grants = chain_grants(now)
+        if grants is None:
+            return None
+        print(f"::notice::fork faucet gate: explorer hong -> doc {len(grants)} lan nhan faucet tu so du tren chain")
     if not grants:
         return [], 0.0
     last = max(t for t, _ in grants)
@@ -119,10 +127,138 @@ def refresh_cap(get=None):
     return CAP
 
 
+# 23/12: explorer chap chon lam bo phi ~1/3 dot xin (09:40-14:00) du vi dung yen. So vua doc van dung khi so du + nonce cua
+# vi tren chain chua doi: moi lan nhan faucet / mo kenh / hoan coc deu doi mot trong hai. Van khong bao gio xin mu.
+RPC = os.environ.get("FORK_RPC_URL") or "https://testnet.flop.network"
+STATE_MAX, QUIET_BLOCKS = 3 * 3600, 200          # dung lai toi da 3 gio; chi luu khi vi yen >= 200 khoi (~5 phut, explorer da kip)
+
+
+def _state_file():
+    import hashlib, tempfile
+    d = hashlib.sha256(os.path.dirname(os.path.abspath(__file__)).encode()).hexdigest()[:12]
+    return os.path.join(tempfile.gettempdir(), f"fork_faucet_state_{d}.json")
+
+
+def _account_key(addr):
+    import hashlib
+    n = 0
+    for c in addr:
+        n = n * 58 + "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".index(c)
+    pk = n.to_bytes(35, "big")[1:33]
+    return ("0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9"
+            + hashlib.blake2b(pk, digest_size=16).hexdigest() + pk.hex())
+
+
+def _rpc(method, *params):
+    import requests
+    for _ in range(3):
+        try:
+            j = requests.post(RPC, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": list(params)}, timeout=8).json()
+            if isinstance(j, dict) and j.get("result") is not None:
+                return j["result"]
+        except Exception:
+            pass
+        time.sleep(1)
+    return None
+
+
+def _rpc_many(method, plist):
+    """Hoi nhieu lan trong mot yeu cau (JSON-RPC batch, 40 muc/goi). Thieu muc nao -> ValueError."""
+    import requests
+    out = []
+    for i in range(0, len(plist), 40):
+        part = plist[i:i + 40]
+        req = [{"jsonrpc": "2.0", "id": k, "method": method, "params": list(p)} for k, p in enumerate(part)]
+        for t in range(4):
+            try:
+                j = requests.post(RPC, json=req, timeout=15).json()
+                got = {x["id"]: x.get("result") for x in j} if isinstance(j, list) else {}
+                if all(isinstance(got.get(k), str) for k in range(len(part))):
+                    out += [got[k] for k in range(len(part))]
+                    break
+            except Exception:
+                pass
+            time.sleep(1 + t)
+        else:
+            raise ValueError("rpc")
+    return out
+
+
+def wallet_mark(back=0):
+    """Du lieu tai khoan (nonce + so du) tai khoi dau - back, dang chuoi; None neu khong doc duoc."""
+    try:
+        h = _rpc("chain_getHeader")
+        b = _rpc("chain_getBlockHash", int(h["number"], 16) - back)
+        v = _rpc("state_getStorage", _account_key(WALLET), b) if isinstance(b, str) else None
+        return v if isinstance(v, str) and len(v) > 40 else None
+    except Exception:
+        return None
+
+
+CHAIN_BACK, CHAIN_RES, OPEN_COST, GRANT_MIN = 62000, 30, 2.5, 5.0
+TS_KEY = "0xf0c365c3cf59d671eb72da0e7a4113c49f1f0515f462cdcf84e0f1d6045dfcbb"     # timestamp.now
+
+
+def _le(hexv, a, b):
+    return int.from_bytes(bytes.fromhex(hexv[2:])[a:b], "little")
+
+
+def chain_grants(now, read=None, head=None, stamp=None):
+    """Lan nhan faucet 24h+ tu lich su so du tren chain (chia doi). Nonce chi tang va so du chi giam khi nonce tang, nen hai
+    dau giong nhau = o giua khong co gi. Lenh cua vi trong cung doan: cong bu OPEN_COST moi lenh (tinh du, than trong).
+    Thieu bat ky lan doc nao -> None (GIU)."""
+    try:
+        head = int(_rpc("chain_getHeader")["number"], 16) if head is None else head
+        key = _account_key(WALLET)
+
+        def at(bs, k):
+            return _rpc_many("state_getStorage", [(k, h) for h in _rpc_many("chain_getBlockHash", [(b,) for b in bs])])
+
+        read_all = ((lambda bs: [read(b) for b in bs]) if read else
+                    (lambda bs: [(_le(v, 0, 4), _le(v, 16, 32) / 1e18) for v in at(bs, key)]))
+        stamp = stamp or (lambda b: _le(at([b], TS_KEY)[0], 0, 8) / 1000)
+        lo = max(1, head - CHAIN_BACK)
+        if stamp(lo) > now - DAY:
+            return None
+        seen, todo, out = {}, [lo, head], []
+        while todo:
+            seen.update(zip(todo, read_all(todo)))
+            ks = sorted(seen)
+            todo = [(a + b) // 2 for a, b in zip(ks, ks[1:]) if seen[a] != seen[b] and b - a > CHAIN_RES]
+        for a, b in zip(ks, ks[1:]):
+            got = seen[b][1] - seen[a][1] + OPEN_COST * (seen[b][0] - seen[a][0])
+            if got >= GRANT_MIN:
+                out.append((stamp(a), round(got, 3)))
+        return out
+    except Exception:
+        return None
+
+
+def state(now):
+    """read_state, nhung dung lai so da doc khi chain chung minh vi chua doi. None = khong biet -> GIU."""
+    import json
+    mark = wallet_mark()
+    if mark:
+        try:
+            c = json.load(open(_state_file(), encoding="utf-8"))
+            if c["wallet"] == WALLET and c["mark"] == mark and 0 <= now - c["at"] < STATE_MAX:
+                return [(float(t), float(a)) for t, a in c["grants"]], float(c["spent"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    st = read_state(now)
+    if st is not None and mark and wallet_mark(QUIET_BLOCKS) == mark:
+        try:
+            with open(_state_file(), "w", encoding="utf-8") as f:
+                json.dump({"wallet": WALLET, "mark": mark, "at": now, "grants": st[0], "spent": st[1]}, f)
+        except OSError:
+            pass
+    return st
+
+
 def main():
     now = time.time()
     refresh_cap()
-    st = read_state(now)
+    st = state(now)
     if st is None:   # Lop 2: khong biet han muc -> GIU (an toan), luot 5 phut sau doc lai
         print("::warning::fork faucet gate: khong doc duoc explorer -> GIU luot nay (khong xin mu)")
         hold()
@@ -145,7 +281,7 @@ def claim_check(now):
     """Kiem lai NGAY LUC XIN (14/12 20:16: cong chay dau luot thay 'chua chi' -> cho xin; trong luot bot mo phien 173.72
     FLOP roi moi xin -> faucet chi con cho 88, mat ~259 FLOP phan gap doi). Tra (ok, ly do, giu_toi|None)."""
     refresh_cap()
-    st = read_state(now)
+    st = state(now)
     if st is None:
         return False, "khong doc duoc explorer -> GIU", now + 300
     grants, spent = st
