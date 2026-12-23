@@ -50,9 +50,9 @@ def hold_until(now, grants, spent, mult=MULT, cap=None, floor=FLOOR, wait_max=No
     return part if part is not None else full
 
 
-def _get(path, params):
+def _get(path, params, tries=6):
     import requests
-    for _ in range(6):
+    for _ in range(tries):
         try:
             r = requests.get(EXPLORER + path, params=params, timeout=25)
             if r.status_code == 200:
@@ -68,7 +68,7 @@ def explorer_grants(now):
     import flop_agent_claim as fac
     txs, off = [], 0
     while off <= 300:
-        j = _get(f"accounts/{WALLET}/transactions", {"limit": 50, "offset": off})
+        j = _get(f"accounts/{WALLET}/transactions", {"limit": 50, "offset": off}, tries=2)      # hong -> da co so du tren chain
         rows = j if isinstance(j, list) else (j or {}).get("data")
         if not isinstance(rows, list):
             return None
@@ -203,7 +203,22 @@ def _le(hexv, a, b):
     return int.from_bytes(bytes.fromhex(hexv[2:])[a:b], "little")
 
 
-def chain_grants(now, read=None, head=None, stamp=None):
+def _chain_cache(new=None):
+    """Doc / ghi ket qua quet chain gan nhat (tep tam, khong co bi mat)."""
+    import json
+    p = _state_file() + ".chain"
+    try:
+        if new is not None:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(new, f)
+            return new
+        c = json.load(open(p, encoding="utf-8"))
+        return c if c["wallet"] == WALLET and len(c["acc"]) == 2 and int(c["head"]) > 0 and c["at"] and c["grants"] is not None else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def chain_grants(now, read=None, head=None, stamp=None, cache=True):
     """Lan nhan faucet 24h+ tu lich su so du tren chain (chia doi). Nonce chi tang va so du chi giam khi nonce tang, nen hai
     dau giong nhau = o giua khong co gi. Lenh cua vi trong cung doan: cong bu OPEN_COST moi lenh (tinh du, than trong).
     Thieu bat ky lan doc nao -> None (GIU)."""
@@ -217,10 +232,18 @@ def chain_grants(now, read=None, head=None, stamp=None):
         read_all = ((lambda bs: [read(b) for b in bs]) if read else
                     (lambda bs: [(_le(v, 0, 4), _le(v, 16, 32) / 1e18) for v in at(bs, key)]))
         stamp = stamp or (lambda b: _le(at([b], TS_KEY)[0], 0, 8) / 1000)
-        lo = max(1, head - CHAIN_BACK)
-        if stamp(lo) > now - DAY:
-            return None
-        seen, todo, out = {}, [lo, head], []
+        old = _chain_cache() if cache else None
+        if old and 0 < head - old["head"] < CHAIN_BACK and now - old["at"] < DAY:      # qua khu khong doi: chi doc phan moi
+            seen = {old["head"]: tuple(old["acc"])}
+            out = [(float(t), float(a)) for t, a in old["grants"] if t > now - 2 * DAY]
+            todo = []
+        else:
+            lo = max(1, head - CHAIN_BACK)
+            if stamp(lo) > now - DAY:
+                return None
+            seen, todo, out = {}, [lo], []
+        safe = head - 20                          # chi luu toi khoi da chac chan (khong bi dao nguoc)
+        todo += [b for b in (safe, head) if b not in seen and b > min([*seen, *todo])]
         while todo:
             seen.update(zip(todo, read_all(todo)))
             ks = sorted(seen)
@@ -229,6 +252,10 @@ def chain_grants(now, read=None, head=None, stamp=None):
             got = seen[b][1] - seen[a][1] + OPEN_COST * (seen[b][0] - seen[a][0])
             if got >= GRANT_MIN:
                 out.append((stamp(a), round(got, 3)))
+            if b == safe:
+                done = list(out)
+        if cache and safe in seen:
+            _chain_cache({"wallet": WALLET, "at": now, "head": safe, "acc": seen[safe], "grants": done})
         return out
     except Exception:
         return None

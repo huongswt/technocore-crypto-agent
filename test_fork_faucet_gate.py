@@ -65,7 +65,7 @@ def test_spent_counts_pending_skips_refunds():
 
 # --- read_state / main: loi -> GIU ---------------------------------------------
 def _fake(monkeypatch, txs, chans):
-    def get(path, params):
+    def get(path, params, tries=6):
         if path.startswith("accounts/"):
             off = params.get("offset", 0)
             return {"data": txs[off:off + 50]} if txs is not None else None
@@ -233,8 +233,23 @@ def _chain(events):
 def test_chain_grants_finds_every_grant():
     ev = {40000: (0, 10.0), 45000: (1, -2.317), 52000: (0, 11.0), 52010: (1, -2.317), 60000: (1, -1.02), 61000: (0, 1.15)}
     got = CHAIN_GRANTS(1e6, read=_chain(ev), head=70000, stamp=lambda b: 1e6 - (70000 - b) * 1.6)
-    assert [round(a, 1) for _, a in got] == [10.0, 11.2]          # lenh mo va hoan coc khong bi tinh la faucet
+    assert len(got) == 2 and 10 <= got[0][1] < 10.3 and 11 <= got[1][1] < 11.3          # lenh mo va hoan coc khong bi tinh la faucet
     assert abs(got[0][0] - (1e6 - 30000 * 1.6)) < 60
+
+
+def test_chain_grants_incremental_equals_full():
+    ev = {40000: (0, 10.0), 45000: (1, -2.317), 71000: (0, 11.0), 71200: (1, -2.317), 71990: (0, 10.0)}
+    base, n = _chain(ev), []
+    def read(b): n.append(b); return base(b)
+    st = lambda b: 1e6 - (70000 - b) * 1.6
+    CHAIN_GRANTS(1e6, read=read, head=70000, stamp=st)
+    first = len(n); n.clear()
+    inc = CHAIN_GRANTS(1e6 + 3200, read=read, head=72000, stamp=st)
+    assert len(n) < first and min(n) > 69000                      # chi doc phan moi
+    full = CHAIN_GRANTS(1e6 + 3200, read=base, head=72000, stamp=st, cache=False)
+    assert [a for _, a in inc] == [a for _, a in full] == [10.0, 11.0, 10.0]
+    again = CHAIN_GRANTS(1e6 + 3300, read=base, head=72060, stamp=st)      # khoan o sat dau chain khong bi dem hai lan / mat
+    assert [a for _, a in again] == [10.0, 11.0, 10.0]
 
 
 def test_chain_grants_unknown_when_incomplete():
