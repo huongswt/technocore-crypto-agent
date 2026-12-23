@@ -419,9 +419,9 @@ def test_busy_tries_env_default_and_clamp(monkeypatch):
         assert fac.busy_tries() == want
 
 
-def test_burst_cadence_30s_every_20min():
-    # chủ ví 23/12: đợt 15 lần cách 30 giây, mỗi 20 phút một đợt (= 15 POST/20 phút, dưới ngưỡng Cloudflare 20–32/15–18 phút)
-    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (15, 30, 1200)
+def test_burst_cadence_20_tries_20s_every_20min():
+    # chủ ví 23/12: đợt 20 lần cách 20 giây, mỗi 20 phút một đợt (sát ngưỡng Cloudflare 22 POST/18 phút)
+    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (20, 20, 1200)
     assert (fac.BUSY_TRIES_MAX - 1) * fac.BUSY_PAUSE_SEC < fac.BUSY_BURST_WAIT
 
 
@@ -691,7 +691,7 @@ def test_answer_note_hides_the_receipt_and_stays_on_one_line():
     assert fac.answer_note(None) == fac.answer_note({}) == "không kèm lý do"
 
 
-# --- Chờ đúng số giây faucet hẹn giữa hai lần gửi (chủ ví 23/12) ---
+# --- Nhịp gửi khi bận: 20 giây, hẹn trên 60 giây thì chờ đúng hẹn (chủ ví 23/12) ---
 
 def _busy(wait_body=None, header=None, queue="busy"):
     body = {"reason": "faucet_busy", "queue": queue}
@@ -700,21 +700,20 @@ def _busy(wait_body=None, header=None, queue="busy"):
     return (503, body, {"Retry-After": header} if header is not None else None)
 
 
-def test_busy_pause_follows_the_faucet_with_a_floor():
-    assert fac.busy_pause(None)[0] == 30 and fac.busy_pause(31)[0] == 31 and fac.busy_pause(90)[0] == 90
-    assert fac.busy_pause(1)[0] == fac.busy_pause(0)[0] == fac.BUSY_PAUSE_MIN == 20
+def test_busy_pause_is_20s_unless_the_faucet_asks_for_over_a_minute():
+    assert [fac.busy_pause(w)[0] for w in (None, 0, 1, 21, 36, 60)] == [20] * 6 and fac.busy_pause(90)[0] == 90
     assert "hẹn 1s" in fac.busy_pause(1)[1] and "không hẹn" in fac.busy_pause(None)[1]
 
 
-def test_burst_waits_what_each_answer_asks_for(monkeypatch):
+def test_burst_keeps_its_pace_and_logs_what_the_faucet_asked(monkeypatch):
     monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "15")
     slept, logs, sent = [], [], []
     ans = [_busy(28), _busy(header="33"), _busy(1), _busy(), _busy(queue="full", wait_body=45),
            (503, {"reason": "indexer_unavailable", "retryAfterSeconds": 40}, None),
            (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)]
     _, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post(ans, sent), sleep=slept.append, log=logs.append)
-    assert out == "claimed" and slept == [28, 33, 20, 30, 45, 40] and len(sent) == 7
-    assert "chờ 28s (faucet hẹn 28s)" in logs[0] and "tối thiểu 20s" in logs[2] and "không hẹn" in logs[3]
+    assert out == "claimed" and slept == [20] * 6 and len(sent) == 7
+    assert "chờ 20s (faucet hẹn 28s)" in logs[0] and "không hẹn" in logs[3]
 
 
 def test_long_wait_ends_the_burst_and_is_honoured_next_time(monkeypatch):
@@ -722,9 +721,81 @@ def test_long_wait_ends_the_burst_and_is_honoured_next_time(monkeypatch):
     slept, sent = [], []
     rec, _, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post([_busy(30), _busy(3000)], sent),
                              sleep=slept.append, log=lambda m: None)
-    assert slept == [30] and len(sent) == 2 and rec["next_ts"] == int(NOW) + 3030
+    assert slept == [20] and len(sent) == 2 and rec["next_ts"] == int(NOW) + 3020
     w, t0 = fac.claim_window("14-4"), 1_797_984_000 + 14 * 60                # 14 phút sau đầu chu kỳ: khung còn 10 phút
     slept, sent = [], []
     rec, _, _ = fac.run_step({}, KEY, ADDR, t0, _get(), _post([_busy(240)] * 15, sent), window=w,
                              sleep=slept.append, log=lambda m: None)
     assert slept == [240] * (len(sent) - 1) and 1 < len(sent) < 4 and rec["next_ts"] >= t0 + sum(slept) + 240
+
+
+# --- Canh lúc faucet mở rồi mới gửi (chủ ví 23/12) ---
+
+def _lim(accepting=True, indexer=True, held=False, status="open"):
+    agent = dict(LIMITS["faucet"]["agent"], queue={"waiting": 9, "capacity": 2800, "accepting": accepting})
+    return {"faucet": {"status": status, "agent": agent}, "claimService": {"indexerReady": indexer}, "signingHeld": held}
+
+
+def _get_seq(lims):
+    """/limits trả lần lượt từng phần tử (phần tử cuối lặp lại); phần tử là Exception thì ném ra."""
+    seq = list(lims)
+
+    def g(url):
+        if url.endswith("/chain"):
+            return 200, CHAIN
+        x = seq.pop(0) if len(seq) > 1 else seq[0]
+        if isinstance(x, Exception):
+            raise x
+        return x if isinstance(x, tuple) else (200, x)
+    return g
+
+
+def test_closed_reason_matches_the_faucet_page():
+    assert fac.closed_reason(_lim()) == ""
+    assert "hàng đợi" in fac.closed_reason(_lim(accepting=False)) and "khối" in fac.closed_reason(_lim(indexer=False))
+    assert "ký" in fac.closed_reason(_lim(held=True)) and "low_balance" in fac.closed_reason(_lim(status="low_balance"))
+    for unknown in (None, [], {}, {"faucet": None}, LIMITS, {"faucet": {"agent": {"queue": "x"}}, "claimService": 1}):
+        assert fac.closed_reason(unknown) == ""                     # thiếu dữ liệu: cứ gửi như cũ
+
+
+def test_burst_waits_for_the_queue_to_open_before_every_send(monkeypatch):
+    monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "20")
+    shut, op = _lim(accepting=False), _lim()
+    slept, sent, logs = [], [], []
+    rec, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get_seq([op, shut, shut, op, shut, _lim(held=True), op]),
+                               _post([_busy(31), (200, {"success": True, "txHash": "0x1", "amount": "10"}, None)], sent),
+                               sleep=slept.append, log=logs.append)
+    assert out == "claimed" and len(sent) == 2 and slept == [10, 10, 20, 10, 10]
+    assert sent[0][1]["nonce"] == sent[1][1]["nonce"] and "[1/20]" in "".join(logs)   # lần hỏi không tính là lần gửi
+    assert sum("đang đóng" in m for m in logs) == 3 and sum("mở lại" in m for m in logs) == 2
+
+
+def test_closed_for_the_whole_window_sends_nothing_and_keeps_the_nonce(monkeypatch):
+    monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "20")
+    w, t0 = fac.claim_window("14-4"), 1_797_984_000 + 17 * 60
+    for old in (None, str((t0 - 1200) * 1000)):
+        slept, sent = [], []
+        rec, out, alert = fac.run_step({"nonce": old} if old else {}, KEY, ADDR, t0, _get_seq([_lim(accepting=False)]),
+                                       _post([], sent), window=w, sleep=slept.append, log=lambda m: None)
+        assert out == "queue-closed" and sent == [] and alert is None and rec.get("nonce") == old
+        assert rec["next_ts"] == t0 - 3 * 60 + 1200 and fac.in_window(t0 + sum(slept), w)
+    slept = []                                                     # không khung: không chờ quá một đợt
+    rec, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get_seq([_lim(accepting=False)]), _post([], []), sleep=slept.append,
+                               log=lambda m: None)
+    assert out == "queue-closed" and sum(slept) < fac.BUSY_BURST_WAIT and rec["next_ts"] == int(NOW) + fac.BUSY_BURST_WAIT
+
+
+def test_unreadable_limits_do_not_block_sending(monkeypatch):
+    monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "20")
+    for bad in (OSError("x"), (503, None), (429, None)):
+        sent = []
+        _, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get_seq([_lim(), bad]), sleep=lambda s: 1 / 0, log=lambda m: None,
+                                 http_post=_post([(200, {"success": True, "txHash": "0x1"}, None)], sent))
+        assert out == "claimed" and len(sent) == 1
+
+
+def test_single_send_mode_does_not_watch_the_queue(monkeypatch):
+    monkeypatch.delenv("FLOP_FAUCET_BUSY_TRIES", raising=False)
+    calls, sent = [], []
+    fac.run_step({}, KEY, ADDR, NOW, _get(limits=_lim(accepting=False), calls=calls), _post([_busy(30)], sent), sleep=lambda s: 1 / 0)
+    assert len(sent) == 1 and sum(u.endswith("/limits") for u in calls) == 1

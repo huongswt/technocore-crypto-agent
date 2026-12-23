@@ -274,4 +274,4 @@ def test_owner_cadence_20s_survives_upstream_pause(monkeypatch):
     exec(compile(open("flop_agent_claim.py", encoding="utf-8").read() + cg, "fac_patched", "exec"), m.__dict__)
     assert [m.busy_pause(w)[0] for w in (None, 1, 28, 90)] == [20] * 4
     body = open("flop_agent_claim.py", encoding="utf-8").read()
-    assert "pause, why = busy_pause(wait)" in body and "sleep(pause)" in body      # ban goc van dung ham nay
+    assert "pause, why = busy_pause(wait)" in body and "nap(pause)" in body      # ban goc van dung ham nay
