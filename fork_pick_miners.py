@@ -157,11 +157,29 @@ def last_paid(rows):
     return max((int(c.get("updatedAt") or c.get("openedAt") or 0) for c in rows if c.get("paymentStatus") == "PAID"), default=0)
 
 
+STUCK_MIN = float(os.environ.get("FORK_STUCK_MIN") or 60)        # LOCKED qua 60 phut (han kenh ~31 phut) = hong
+REPEAT_BAN_H = float(os.environ.get("FORK_REPEAT_BAN_HOURS") or 24)   # >= 2 kenh hong trong 72 gio -> nghi 24 gio
+
+
+def failed_for_us(rows, now_ms):
+    """Miner vua lam hong kenh cua vi nay. 23/12: bot hoan lay lai coc khi phi cao nen kenh hong nam o LOCKED/open chu
+    khong thanh REFUNDED -> truoc day khong bi tinh (5EA9HpfB hong 3 kenh van duoc chon). Kenh dang chay (tre hon
+    STUCK_MIN) va kenh dang chot (settling) khong tinh. 1 lan -> nghi BAN_H gio; >= 2 lan / 72 gio -> REPEAT_BAN_H."""
+    ages = {}
+    for c in rows:
+        try:
+            age = (now_ms - float(c["openedAt"])) / 36e5
+            stuck = c.get("paymentStatus") == "LOCKED" and c.get("status") == "open" and age * 60 > STUCK_MIN
+            if c.get("paymentStatus") == "REFUNDED" or stuck: ages.setdefault(c["miner"], []).append(age)
+        except (KeyError, TypeError, ValueError):
+            continue
+    return {m for m, a in ages.items() if min(a) <= BAN_H or (min(a) <= REPEAT_BAN_H and sum(x <= 72 for x in a) >= 2)}
+
+
 def bad_for_us():
-    """Miner co phien cua vi nay bi REFUNDED (het han) trong BAN_H gio qua -> tam bo (moi lan hong khoa coc ~35 phut)."""
-    rows = (get(f"{EXP}/compute-channels", agent=WALLET, limit=40) or {}).get("data") or []
-    now = time.time() * 1000
-    return {c["miner"] for c in rows if c.get("paymentStatus") == "REFUNDED" and (now - c["openedAt"]) / 36e5 <= BAN_H}
+    """Miner can tam bo theo lich su kenh cua chinh vi nay (moi kenh hong mat ~1.1 FLOP phi + khoa coc)."""
+    rows = (get(f"{EXP}/compute-channels", agent=WALLET, limit=100) or {}).get("data") or []
+    return failed_for_us(rows, time.time() * 1000)
 
 
 MIN_MODEL_B = float(os.environ.get("FORK_MIN_MODEL_B") or 14)
@@ -310,7 +328,7 @@ def main():
     bad = bad_for_us()
     keep = [x for x in got if x[2].split()[0] not in bad]
     if len(keep) < len(got) and keep:
-        print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (vua de phien cua vi het han, nghi {BAN_H:g}h)")
+        print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (lam hong kenh cua vi: nghi {BAN_H:g}h, lap lai thi {REPEAT_BAN_H:g}h)")
         got = keep
     # 19/12 chu vi: chi dung bac chat neu co; khong co -> ha xuong bac san (>= 80%, <= 1 het han, PAID trong 120 phut).
     # 20/12 chu vi "mo kenh lien tuc": KHONG bo bac san nua -- bac chat dung truoc, bac san xep sau (them lua chon khi
