@@ -1,0 +1,77 @@
+"""23/12: vi khong tut duoi 5 khi mo 2 phien song song; explorer 503 o tung kenh khong lam bot ngung mo."""
+from decimal import Decimal as D
+
+import pytest
+
+import fork_core_guard as g
+
+R, E, M = D("5.39"), D("1.15"), D(100)
+
+
+def _core_opens(b):
+    """Loi: moi phien chi can so du kha dung (da tru phan chua + phi) con >= coc."""
+    return max(0, int((b - R - D("0.99")) / E))
+
+
+@pytest.mark.parametrize("bal", ["7.4", "7.6", "8.9", "9.178", "9.6", "9.7", "12.66", "14.977", "60"])
+def test_wallet_never_ends_below_5(bal):
+    b = D(bal)
+    n = _core_opens(g.cap_balance(b, M, R, E))
+    assert b - n * (E + D("1.167")) >= 5
+    assert n == min(_core_opens(b), int((b - 5) / (E + D("1.17"))))      # khong mo it hon muc can thiet
+
+
+def test_the_19h52_case_opens_one_not_two():
+    assert _core_opens(D("9.178")) == 2 and _core_opens(g.cap_balance(D("9.178"), M, R, E)) == 1
+
+
+def test_hold_run_and_small_wallet_unchanged():
+    assert g.cap_balance(D("9"), M, D(1000000), E) == 9 and g.cap_balance(D("5.2"), M, R, E) == D("5.2")
+
+
+def test_balance_guard_reads_env_and_survives_errors(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_FEE_RESERVE", "5.39")
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.delenv("FORK_KEEP_FLOP", raising=False)
+    pm = lambda: D("0.01")
+    assert g.balance_guard(lambda a: 9.178, lambda: D(1), pm)("x") == pytest.approx(7.63)
+    assert g.balance_guard(lambda a: 9.178, lambda: 1 / 0, pm)("x") == 9.178
+    assert g.balance_guard(lambda a: 9.178, None, pm)("x") == 9.178
+    assert g.balance_guard(lambda a: None, lambda: D(1), pm)("x") is None
+
+
+def test_fetch_falls_back_to_the_wallet_list_once():
+    calls = []
+
+    def rows():
+        calls.append(1)
+        return {"0xab": {"channelId": "0xAB", "paymentStatus": "PAID"}}
+
+    def bad(cid):
+        raise OSError("503")
+    f = g.fetch_guard(bad, rows)
+    assert f("0xAB")["paymentStatus"] == "PAID" and f("0xab") and calls == [1]
+    with pytest.raises(OSError):
+        f("0xcd")
+    ok = g.fetch_guard(lambda c: None, lambda: 1 / 0)
+    assert ok("0xab") is None                          # 404 (None) la cau tra loi that, khong thay the
+
+
+def test_list_rows_retries_then_gives_up():
+    class R1:
+        status_code = 503
+    naps = []
+    assert g.list_rows(lambda *a, **k: R1(), naps.append) == {} and naps == [3, 3]
+
+
+def test_wrap_only_changes_the_two_inputs():
+    seen = {}
+    out = g.wrap(lambda st, **k: seen.update(k) or "r", lambda: D(1))({}, network="testnet", balance_fn=len, fetch_channel=len, x=1)
+    assert out == "r" and seen["x"] == 1 and seen["balance_fn"] is not len and seen["fetch_channel"] is not len
+    g.wrap(lambda st, **k: seen.update(k), lambda: D(1))({}, network="devnet", fetch_channel=len)
+    assert seen["fetch_channel"] is len
+
+
+def test_patch_appends_a_valid_wrapper():
+    src = open("fork_patch.py", encoding="utf-8").read()
+    assert "fork_core_guard" in src and src.index("fork_core_guard") < src.index("\nsys.exit(0)")

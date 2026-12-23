@@ -443,4 +443,12 @@ _kb = _b + ('        try:\n'
             '            return "fork_strict"\n')
 patch("kiem miner truoc moi phien", D, [(_k, _kn, 1), (_b, '    _fks_logged = set()\n\n' + _b, 1)],
       [(_b, '    _fks_logged = set()\n\n' + _kb, 1)])
+# 23/12: vi giu >= 5 khi mo 2 phien song song, va doc kenh du phong khi explorer 503 (fork_core_guard.py).
+_GW = "\n\n# --- fork: giu so du + doc kenh du phong ---\nimport fork_core_guard as _fcg\nrun_step = _fcg.wrap(run_step, fee_per_mult)\n"
+_d = open(D, encoding="utf-8").read()
+if "def run_step(state" in _d and "def fee_per_mult(" in _d and "fork_core_guard" not in _d:
+    open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _GW)
+    print("fork patch: giu so du + doc kenh du phong applied")
+else:
+    print("::warning title=Fork patch::giu so du + doc kenh du phong: thieu run_step / fee_per_mult — bo qua")
 sys.exit(0)
