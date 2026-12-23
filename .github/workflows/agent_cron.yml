@@ -512,6 +512,8 @@ jobs:
           # Fork 17/12: voucher theo G_n -> nhieu luot trong MOT kenh coc 1 FLOP (offer cho toi 1024 luot, 1200 s).
           FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '7' }}  # chu vi 22/12 14:00: toi da 7 luot/kenh (loi rieng tu dung khi khong kip chot), 256 token/luot, 120 KB
           FLOP_DIRECT_PREPARE_CLOSE_SEC: ${{ vars.FLOP_DIRECT_PREPARE_CLOSE_SEC }}
+          FLOP_DIRECT_SALVAGE: ${{ vars.FLOP_DIRECT_SALVAGE }}
+          FLOP_DIRECT_FAST_TURNS: ${{ vars.FLOP_DIRECT_FAST_TURNS }}
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
