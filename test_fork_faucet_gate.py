@@ -263,3 +263,15 @@ def test_read_state_falls_back_to_chain(monkeypatch):
     monkeypatch.setattr(g, "chain_grants", lambda now: [(1000, 10.0)])
     monkeypatch.setattr(g, "_get", lambda p, q: {"data": [ch(2000, 1.15, "PAID"), ch(500, 1.15, "PAID")]})
     assert g.read_state(5000) == ([(1000, 10.0)], 1.15)
+
+
+def test_owner_cadence_20s_survives_upstream_pause(monkeypatch):
+    """Chu vi 22/12: 15 lan, cach nhau 20 s, du faucet hen lau hon. Chay that run_step sau khi va."""
+    import types
+    src = open("fork_patch.py", encoding="utf-8").read()
+    cg = src.split("_CG = r'''", 1)[1].split("'''", 1)[0]
+    m = types.ModuleType("fac_patched")
+    exec(compile(open("flop_agent_claim.py", encoding="utf-8").read() + cg, "fac_patched", "exec"), m.__dict__)
+    assert [m.busy_pause(w)[0] for w in (None, 1, 28, 90)] == [20] * 4
+    body = open("flop_agent_claim.py", encoding="utf-8").read()
+    assert "pause, why = busy_pause(wait)" in body and "sleep(pause)" in body      # ban goc van dung ham nay

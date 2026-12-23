@@ -419,9 +419,9 @@ def test_busy_tries_env_default_and_clamp(monkeypatch):
         assert fac.busy_tries() == want
 
 
-def test_burst_cadence_20s_every_20min():
-    # chủ ví 14/12: đợt 15 lần cách 20 giây, mỗi 20 phút một đợt (= 15 POST/20 phút, dưới ngưỡng Cloudflare 20–32/15–18 phút)
-    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (15, 20, 1200)
+def test_burst_cadence_30s_every_20min():
+    # chủ ví 23/12: đợt 15 lần cách 30 giây, mỗi 20 phút một đợt (= 15 POST/20 phút, dưới ngưỡng Cloudflare 20–32/15–18 phút)
+    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (15, 30, 1200)
     assert (fac.BUSY_TRIES_MAX - 1) * fac.BUSY_PAUSE_SEC < fac.BUSY_BURST_WAIT
 
 
@@ -630,3 +630,101 @@ def test_main_waits_for_the_claim_before_saving_to_kv():
     src = inspect.getsource(ac.main)
     assert src.index("testnet_claim_start(") < src.index("direct_session_step(") < src.index("_claim_thread.join()") \
         < src.index("persist_durable_to_kv(")
+
+
+# --- 502 khi hỏi biên nhận: hỏng thật (faucet nói transfer_failed) hay chưa rõ (SDK chính thức phân biệt, 23/12) ---
+
+def _poll_once(rec, answer, now=NOW, sent=None, post=(), logs=None):
+    return fac.run_step(rec, KEY, ADDR, now, _get(ACHAIN), _post(list(post), [] if sent is None else sent),
+                        http_get_receipt=_rcpt([answer], []), log=(logs if logs is not None else []).append)
+
+
+def test_502_without_a_reason_keeps_the_receipt_and_the_nonce():
+    for data in (None, {}, {"error": "Bad gateway"}, {"reason": "indexer_unavailable"}):
+        logs, nonce = [], str(int(NOW * 1000) - 60000)
+        rec, out, alert = _poll_once({"nonce": nonce, "receipt": "rcpt-SECRET"}, (502, data, None), logs=logs)
+        assert out == "async-poll-retry:502" and alert is None
+        assert rec["receipt"] == "rcpt-SECRET" and rec["nonce"] == nonce and rec["next_ts"] == int(NOW) + 300
+        assert any("chưa rõ (502" in m for m in logs)
+
+
+def test_transfer_failed_is_final_wherever_the_faucet_puts_it():
+    for st, data in ((502, {"status": "failed", "reason": "transfer_failed"}), (503, {"reason": "transfer_failed"}),
+                     (200, {"status": "transfer_failed"}), (502, {"reason": "transfer_preparation_failed"})):
+        logs = []
+        rec, out, _ = _poll_once({"nonce": str(int(NOW * 1000) - 60000), "receipt": "r"}, (st, data, None), logs=logs)
+        why = fac.failure_reason(data)
+        assert out == f"refused:{st}:{why}" and rec["nonce"] is None and "receipt" not in rec
+        assert rec["next_ts"] == int(NOW) + 900 and any(why in m for m in logs)
+
+
+def test_unclear_receipt_is_dropped_after_a_limit_and_the_same_nonce_is_resent():
+    nonce, sent = str(int(NOW * 1000) - 60000), []
+    rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None))
+    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX - 1, sent=sent)
+    assert out == "async-poll-retry:502" and sent == []
+    ok = (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)
+    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX + 299, sent=sent, post=[ok])
+    assert out == "claimed" and sent[0][1]["nonce"] == nonce and "receipt" not in rec and "unclear_ts" not in rec
+
+
+def test_a_clear_answer_restarts_the_unclear_clock():
+    nonce = str(int(NOW * 1000) - 60000)
+    rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None))
+    rec, _, _ = _poll_once(rec, (202, {"status": "pending"}, None), now=NOW + 600)
+    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX + 60)
+    assert out == "async-poll-retry:502" and rec["receipt"] == "r"
+    acc = (202, {"status": "pending", "receipt": "new"}, None)                # biên nhận mới: đồng hồ cũ không tính
+    rec, out, _ = fac.run_step({"unclear_ts": 1}, KEY, ADDR, NOW, _get(ACHAIN), _post([acc], []),
+                               http_get_receipt=_rcpt([], []))
+    assert out == "async-accepted" and "unclear_ts" not in rec
+
+
+def test_resent_nonce_answered_transfer_failed_is_final():
+    rec, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post([(502, {"reason": "transfer_failed"}, None)], []))
+    assert out == "refused:502:transfer_failed" and rec["nonce"] is None and rec["next_ts"] == int(NOW) + 900
+
+
+def test_answer_note_hides_the_receipt_and_stays_on_one_line():
+    note = fac.answer_note({"reason": "x", "error": "receipt rcpt-SECRET\nnot found " + "y" * 300}, "rcpt-SECRET")
+    assert "SECRET" not in note and "\n" not in note and len(note) <= 120
+    assert fac.answer_note(None) == fac.answer_note({}) == "không kèm lý do"
+
+
+# --- Chờ đúng số giây faucet hẹn giữa hai lần gửi (chủ ví 23/12) ---
+
+def _busy(wait_body=None, header=None, queue="busy"):
+    body = {"reason": "faucet_busy", "queue": queue}
+    if wait_body is not None:
+        body["retryAfterSeconds"] = wait_body
+    return (503, body, {"Retry-After": header} if header is not None else None)
+
+
+def test_busy_pause_follows_the_faucet_with_a_floor():
+    assert fac.busy_pause(None)[0] == 30 and fac.busy_pause(31)[0] == 31 and fac.busy_pause(90)[0] == 90
+    assert fac.busy_pause(1)[0] == fac.busy_pause(0)[0] == fac.BUSY_PAUSE_MIN == 20
+    assert "hẹn 1s" in fac.busy_pause(1)[1] and "không hẹn" in fac.busy_pause(None)[1]
+
+
+def test_burst_waits_what_each_answer_asks_for(monkeypatch):
+    monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "15")
+    slept, logs, sent = [], [], []
+    ans = [_busy(28), _busy(header="33"), _busy(1), _busy(), _busy(queue="full", wait_body=45),
+           (503, {"reason": "indexer_unavailable", "retryAfterSeconds": 40}, None),
+           (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)]
+    _, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post(ans, sent), sleep=slept.append, log=logs.append)
+    assert out == "claimed" and slept == [28, 33, 20, 30, 45, 40] and len(sent) == 7
+    assert "chờ 28s (faucet hẹn 28s)" in logs[0] and "tối thiểu 20s" in logs[2] and "không hẹn" in logs[3]
+
+
+def test_long_wait_ends_the_burst_and_is_honoured_next_time(monkeypatch):
+    monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "15")
+    slept, sent = [], []
+    rec, _, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post([_busy(30), _busy(3000)], sent),
+                             sleep=slept.append, log=lambda m: None)
+    assert slept == [30] and len(sent) == 2 and rec["next_ts"] == int(NOW) + 3030
+    w, t0 = fac.claim_window("14-4"), 1_797_984_000 + 14 * 60                # 14 phút sau đầu chu kỳ: khung còn 10 phút
+    slept, sent = [], []
+    rec, _, _ = fac.run_step({}, KEY, ADDR, t0, _get(), _post([_busy(240)] * 15, sent), window=w,
+                             sleep=slept.append, log=lambda m: None)
+    assert slept == [240] * (len(sent) - 1) and 1 < len(sent) < 4 and rec["next_ts"] >= t0 + sum(slept) + 240
