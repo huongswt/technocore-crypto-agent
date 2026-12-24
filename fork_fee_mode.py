@@ -52,7 +52,7 @@ def escrow():
 
 
 WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
-RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "7.5")
+RICH_FLOP = Decimal(os.environ.get("FORK_RICH_FLOP") or "6.9")
 
 
 def read_balance():
@@ -152,7 +152,7 @@ def reserve(m):
     """15/12 chu vi chot: coc mot phien = so du - 5 FLOP giu lai - phi mo kenh - phi lay lai coc phong khi loi.
     22/12 chu vi "cho mo toi 7,5": bo khoan chua phi lay lai (phi hoan 1.39 FLOP o 100x > coc 1.15, khong dung toi). Loi bot
     TU tru them phi mo ~0.0099 x he so (dong "da chua 1000000.99") -> o day chi chua phan bien: tong = 5 + phi mo x1.25.
-    O 100x: chua 5.39, mo duoc khi vi >= ~7.53, sau khi mo con >= 5. Doc loi -> tinh theo 100x."""
+    O 100x: chua 5.39, mo duoc khi vi >= ~6.88 (coc 0.5) / ~7.53 (coc 1.15), sau khi mo con >= 5. Doc loi -> tinh theo 100x."""
     m = m if m is not None else Decimal(100)
     return (KEEP + (OPEN_PER_MULT * Decimal("1.25") - CORE_OPEN_PER_MULT) * m).quantize(Decimal("0.01"), rounding=ROUND_UP)
 

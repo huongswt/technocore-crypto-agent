@@ -97,7 +97,7 @@ def test_owner_tip_015_in_workflow_and_env(monkeypatch):
     assert g.open_tip() == 0
 
 
-@pytest.mark.parametrize("bal", ["6.8", "7.53", "8.8", "9.61", "12.08", "14.54", "20.85", "60"])
+@pytest.mark.parametrize("bal", ["6.8", "6.9", "7.14", "7.53", "8.8", "9.61", "12.08", "14.54", "20.85", "60"])
 def test_offer_escrow_any_mix_keeps_wallet_above_5(bal):
     """Coc theo offer 0.45-1.15: thu moi cach tron, loi chi dem tong coc."""
     import itertools

@@ -376,6 +376,22 @@ patch("thanh cong thi go cau dao", D, [
      '    if g.get("wait_why") == "fail breaker" and (not g.get("fail_run") or int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC\n', 1)])
 # 24/12 chu vi "coc theo miner": coc = minEscrow cua offer; san 0.5 vi faucet chi cho xin tiep khi da chi >= 0.5 tu lan nhan truoc.
 patch("san coc 0.5", D, [('"min_escrow": Decimal(esc),', '"min_escrow": max(Decimal(esc), Decimal("0.5")),', 1)])
+# 24/12: vi it tien ma gap miner doi coc cao hon so du -> loi `break` ca luot, khong thu miner re hon dung sau. Bo qua rieng
+# miner do trong luot nay; het miner thi van bao low_balance nhu cu.
+patch("vi it thi thu miner re hon", D, [
+    ('        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n',
+     '        if m["miner"] in dear:\n            return "low_balance"\n'
+     '        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n', 1),
+    ('    def blocked(m):\n', '    dear = {}\n\n    def blocked(m):\n', 1),
+    ('                            last = ("low_balance", low_reason(info["min_escrow"]))\n                            break\n',
+     '                            last = ("low_balance", low_reason(info["min_escrow"]))\n'
+     '                            if av > 0:\n                                dear[m["miner"]] = last\n'
+     '                                continue\n                            break\n', 1),
+    ('không đủ một phiên")\n                            break\n                        if squeezed and limiter == "combined":',
+     'không đủ một phiên")\n                            dear[m["miner"]] = last\n                            continue\n'
+     '                        if squeezed and limiter == "combined":', 1),
+    ('            if pick is None:\n                if forced and',
+     '            if pick is None:\n                if dear:\n                    last = next(iter(dear.values()))\n                if forced and', 1)])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

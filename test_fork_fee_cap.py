@@ -57,7 +57,7 @@ def test_poor_or_unknown_wallet_stays_20x(monkeypatch):
     monkeypatch.setenv("FORK_FEE_PCT", "0.22")
     monkeypatch.setenv("FORK_FEE_PCT_RICH", "0.55")
     import fork_fee_mode as f
-    for bal in (Decimal("7.4"), None):   # chu vi 23/12: moc 7.5 FLOP
+    for bal in (Decimal("6.8"), None):   # chu vi 24/12: moc 6.9 FLOP
         importlib.reload(f)
         monkeypatch.setattr(f, "read_balance", lambda b=bal: b)
         assert 19.9 <= f.fee_cap_mult() <= 20.1
@@ -82,17 +82,17 @@ def test_reserve_notice_states_current_escrow_rule(capsys):
     assert "theo muc miner doi" in out and "toi da 1.5" not in out
 
 
-def test_opens_down_to_7_5_and_always_keeps_5(monkeypatch):
-    """Chu vi 23/12 'cho mo toi 7,5'."""
+def test_opens_down_to_6_9_and_always_keeps_5(monkeypatch):
+    """Chu vi 24/12 'ha xuong 6.9' (coc theo miner, san 0.5)."""
     monkeypatch.setenv("FORK_FEE_PCT", "0.22")
     monkeypatch.setenv("FORK_FEE_PCT_RICH", "1.10")
     monkeypatch.delenv("FORK_RICH_FLOP", raising=False)
     import fork_fee_mode as f
     importlib.reload(f)
-    monkeypatch.setattr(f, "read_balance", lambda: Decimal("7.6"))
+    monkeypatch.setattr(f, "read_balance", lambda: Decimal("6.95"))
     assert f.fee_cap_mult() >= Decimal("99.9")
-    esc = Decimal("1.15")
+    esc = Decimal("0.5")
     for m in (Decimal(20), Decimal(60), Decimal(100)):
         need = f.reserve(m) + f.CORE_OPEN_PER_MULT * m + esc          # so du toi thieu loi bot chiu mo
-        assert need <= Decimal("7.55") and need - esc - f.OPEN_PER_MULT * m >= 5
+        assert need <= Decimal("6.9") and need - esc - f.OPEN_PER_MULT * m >= 5
     assert f.reserve(None) == f.reserve(Decimal(100))
