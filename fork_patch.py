@@ -344,6 +344,17 @@ else:
     print("::warning title=Fork patch::kiem faucet luc xin: khong thay run_step cua flop_agent_claim — bo qua")
 patch("nghi RPC 1 phut", D, [('g.update(wait_until=now + RPC_BACKOFF_SEC, wait_why="rpc unreachable")',
                               'g.update(wait_until=now + 60, wait_why="rpc unreachable")', 1)])
+# 24/12: 8 lenh mo kenh lien tiep "outcome unconfirmed (Timeout)" luc mang nghen (khong mat phi) -> cau dao CUA LOI nghi 6 gio
+# (roi 12, 24 gio) trong khi vi du tien. Chu vi chot cau dao nghi 60 phut -> loi cung 60 phut, khong nhan doi.
+# Lan nghi dai con luu trong state cua ban cu thi go luon (thu lai mot luot, loi nua thi lai nghi 60 phut).
+patch("cau dao loi 60 phut", D, [
+    ("FAIL_BREAKER_HOLD_SEC = 6 * 3600\n", "FAIL_BREAKER_HOLD_SEC = 3600\n", 1),
+    ("FAIL_BREAKER_HOLD_MAX_SEC = 24 * 3600\n", "FAIL_BREAKER_HOLD_MAX_SEC = 3600\n", 1),
+    ('    if int(g.get("wait_until") or 0) > now:\n        return done("backoff"',
+     '    if g.get("wait_why") == "fail breaker" and int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC:\n'
+     '        g.pop("wait_until", None)\n        g.pop("wait_why", None)\n'
+     '        log("[direct] fork: go cau dao 6 gio cua ban cu (chu vi chot 60 phut)")\n'
+     '    if int(g.get("wait_until") or 0) > now:\n        return done("backoff"', 1)])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

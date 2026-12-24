@@ -1,4 +1,5 @@
 import fork_fee_mode as f
+from test_flop_direct import env  # noqa: F401
 
 NOW = 1_800_000_000_000
 
@@ -33,3 +34,51 @@ def test_explorer_error_does_not_trip(monkeypatch):
         raise RuntimeError("down")
     monkeypatch.setattr(f.requests, "get", boom)
     assert f.breaker_check() == ""
+
+
+def _patched_core(tmp_path):
+    import importlib.util, shutil, subprocess, sys
+    for p in ("fork_patch.py", "flop_direct.py", "agent_cron.py", "fork_prompts.txt", "flop_agent_claim.py"):
+        try:
+            shutil.copy(p, tmp_path / p)
+        except FileNotFoundError:
+            pass
+    out = subprocess.run([sys.executable, "-X", "utf8", "fork_patch.py"], cwd=tmp_path, capture_output=True,
+                         text=True, encoding="utf-8", stdin=subprocess.DEVNULL).stdout
+    spec = importlib.util.spec_from_file_location("fd_brk", tmp_path / "flop_direct.py")
+    fd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fd)
+    return fd, out
+
+
+def test_core_breaker_holds_60_minutes_without_doubling(tmp_path):
+    fd, out = _patched_core(tmp_path)
+    assert "fork patch: cau dao loi 60 phut applied" in out
+    now, g = 1_800_000_000, {}
+    for n in range(8):
+        fd.breaker_fail(g, f"miner{n}", "Transaction outcome unconfirmed (Timeout)", now)
+    for t in (now, now + 4000, now + 8000):
+        assert fd.breaker_check(g, t, log=lambda *a: None) and g["wait_until"] == t + 3600
+        fd.breaker_fail(g, "x", "loi nua", t)
+
+
+def test_old_six_hour_hold_is_released_but_a_60_minute_one_is_kept(tmp_path, monkeypatch, env):
+    import urllib.request
+    import requests
+    import test_flop_direct as t
+    fd, _ = _patched_core(tmp_path)
+
+    def offline(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(urllib.request, "urlopen", offline)
+    monkeypatch.setattr(requests, "get", offline)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(t, "fd", fd)
+
+    def run(wait, why):
+        st = {fd.KEY: {"wait_until": t.NOW + wait, "wait_why": why, "image": fd._env("FLOP_DIRECT_IMAGE") or fd.DEFAULT_IMAGE}}
+        r = t.step(st, t.MultiCLI())
+        return r["outcome"], st[fd.KEY].get("wait_why")
+    assert run(5 * 3600, "fail breaker")[0] != "backoff"
+    assert run(3000, "fail breaker") == ("backoff", "fail breaker")
+    assert run(5 * 3600, "CLI too old for chain runtime")[0] == "backoff"
