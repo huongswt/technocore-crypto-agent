@@ -1,11 +1,14 @@
 """24/12: miner dat luat nhung offer 1 FLOP vua bi gianh -> giu lai va hoi lai offer, khong bo ca luot."""
+import os
 from decimal import Decimal
 
 import flop_direct as fd
 import fork_pick_miners as p
 
 SRC = open("fork_patch.py", encoding="utf-8").read()
-CODE = SRC[SRC.index("# --- fork: hoi lai offer (boc run_step) ---"):SRC.index("run_step = _fork_offer_wrap(run_step)\n'''")]
+CODE = SRC[SRC.index("# --- fork: cho offer (boc run_step) ---"):SRC.index("run_step = _fork_offer_wrap(run_step)\n'''")]
+HX = "0x" + "4" * 64
+A, B = "5" + "A" * 47, "5" + "B" * 47
 
 
 def _row(v):
@@ -18,45 +21,60 @@ def _ns():
     return ns
 
 
-def _poll(answers, budget=240, left=9e9, cap="1.15"):
-    t, calls = [0.0], []
+def _wait(fn, budget=240, left=9e9):
+    t = [0.0]
+    es = [(A, HX, "a"), (B, HX, "b")]
+    hit = _ns()["_fork_wait_offer"](fn, es, Decimal("1.15"), lambda: t[0], lambda s: t.__setitem__(0, t[0] + s),
+                                    lambda: left, budget=budget)
+    return [h[2] for h in hit], t[0]
+
+
+def test_polls_all_miners_until_one_has_a_cheap_offer():
+    n = []
 
     def fn(m, h):
-        calls.append(m)
-        return answers[min(len(calls) - 1, len(answers) - 1)]
-    f = _ns()["_fork_offer_poll"](fn, Decimal(cap), lambda: t[0], lambda s: t.__setitem__(0, t[0] + s), lambda: left,
-                                  lambda *a: None, budget=budget)
-    return f, calls, t
+        n.append(m)
+        return [_row(8.6)] if m == A else [_row(8.6), _row(1)] if n.count(B) >= 3 else []
+    assert _wait(fn) == (["b"], 8.0)
+    assert _wait(lambda m, h: [_row(1)]) == (["a", "b"], 0.0)
 
 
-def test_waits_for_a_cheap_offer():
-    f, calls, _ = _poll([[], [_row(8.6)], [_row(8.6), _row(1)]])
-    assert f("m", "h") == [_row(8.6), _row(1)] and len(calls) == 3
+def test_wait_is_bounded_and_survives_errors():
+    def bad(m, h):
+        raise RuntimeError
+    assert _wait(bad, budget=30) == ([], 28.0)
+    assert _wait(lambda m, h: [], left=600) == ([], 0.0)
 
 
-def test_cheap_offer_is_used_at_once():
-    f, calls, t = _poll([[_row(1)]])
-    assert f("m", "h") and len(calls) == 1 and t[0] == 0
-
-
-def test_total_wait_is_bounded_and_deadline_respected():
-    f, calls, t = _poll([[]], budget=30)
-    for i in range(40):
-        f(str(i), "h")
-    assert t[0] <= 30 and len(calls) == 40 + 7
-    f, calls, t = _poll([[]], left=600)
-    f("m", "h")
-    assert len(calls) == 1 and t[0] == 0
-
-
-def test_wrap_only_when_wallet_can_pay(monkeypatch):
+def _step(monkeypatch, cap, state, fn=lambda m, h: [_row(1)] if m == B else []):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", cap)
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://a q {HX}; {B} https://b q {HX}")
+    monkeypatch.delenv("FLOP_DIRECT_PREFER_MINERS", raising=False)
+    ns = _ns()
     seen = []
-    run = _ns()["_fork_offer_wrap"](lambda st, **k: seen.append(k["offers_fn"]))
-    fn = lambda m, h: []
-    for v in ("0.1", "1.15"):
-        monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", v)
-        run({}, offers_fn=fn)
-    assert seen[0] is fn and seen[1] is not fn
+    ns["_fork_offer_wrap"](lambda st, **k: seen.append((os.environ["FLOP_DIRECT_MINERS"],
+                                                        os.environ.get("FLOP_DIRECT_PREFER_MINERS"))))(state, offers_fn=fn, now=1000)
+    assert "https://a" in os.environ["FLOP_DIRECT_MINERS"] and "FLOP_DIRECT_PREFER_MINERS" not in os.environ
+    return seen[0]
+
+
+def test_only_miners_with_an_offer_go_to_the_core_and_their_hold_is_released(monkeypatch):
+    ms = {fd._mkey(A): {"wait_until": 9999, "wait_why": "no offer"}, fd._mkey(B): {"wait_until": 9999, "wait_why": "no offer"}}
+    assert _step(monkeypatch, "1.15", {fd.KEY: {"miners": ms}}) == (f"{B} https://b q {HX}", B)
+    assert ms[fd._mkey(B)] == {} and ms[fd._mkey(A)]["wait_until"] == 9999
+
+
+def test_other_holds_are_kept(monkeypatch):
+    ms = {fd._mkey(B): {"wait_until": 9999, "wait_why": "not ready"}}
+    _step(monkeypatch, "1.15", {fd.KEY: {"miners": ms}})
+    assert ms[fd._mkey(B)]["wait_until"] == 9999
+
+
+def test_no_wait_when_wallet_is_short_or_resting(monkeypatch):
+    def boom(m, h):
+        raise AssertionError
+    assert "https://a" in _step(monkeypatch, "0.1", {}, boom)[0]
+    assert "https://a" in _step(monkeypatch, "1.15", {fd.KEY: {"wait_until": 5000}}, boom)[0]
 
 
 def _live(monkeypatch, rows):
