@@ -170,7 +170,8 @@ def write_reserve(m):
 def main():
     m = read_mult()
     try:
-        write_reserve(m)
+        fc = fee_cap_mult()      # phi co the len toi tran trong luc mo -> chua phan bien theo tran, vi van >= 5
+        write_reserve(max(m, fc) if m is not None and fc is not None else m)
     except Exception as e:
         print(f"::warning::fork coc: loi {e!r} -> giu muc chua mac dinh")
     if m is None:
@@ -187,7 +188,9 @@ def main():
         # 17/12 14:16: coc 2 FLOP, he so 55x -> phi mo ~0.58 FLOP = 29% coc (luat: phi <= 10% coc). Tran he so phi
         # = 10% coc / phi mo moi 1x; he so cao hon -> SDK tu choi mo, bot cho phi giam (khong dot FLOP vao phi).
         fee_cap = fee_cap_mult()
-        if fee_cap is not None and Decimal(val) > fee_cap:
+        # 24/12 21:50: doc duoc 85x -> tran 95x, luc mo phi da len 100x -> "exceeds ceiling 95x", mat luot da bat duoc offer.
+        # He so nhay 85-100x trong vai phut -> tran = dung muc chu vi chot (100x vi du / 20x vi it), khong theo so vua doc.
+        if fee_cap is not None:
             val = str(max(1, int(fee_cap)))
         why = f"he so phi {m:.1f}x -> mo qua SDK (tran {val}x, cho miner 180 s)"
         if fee_cap is not None and m > fee_cap:
