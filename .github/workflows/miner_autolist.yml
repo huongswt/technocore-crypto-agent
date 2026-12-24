@@ -75,8 +75,8 @@ jobs:
           FLOP_DIRECT_MINERS: ${{ vars.FLOP_DIRECT_MINERS }}
           FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}  # fork: cung tran coc voi agent
           # Cỡ phiên agent đang chạy: thiếu thì chấm theo mặc định (đề 100 KB) và nhận cả miner agent sẽ loại vì suất thấp.
-          # Fork: cung mac dinh voi agent_cron.yml (7 luot, 120 KB, lich su 256 token, kenh 1200 s).
-          FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '7' }}
+          # Fork: cung mac dinh voi agent_cron.yml (8 luot, 120 KB, lich su 256 token, kenh 1200 s).
+          FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '8' }}
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
           FLOP_DIRECT_HISTORY_TOKENS: ${{ vars.FLOP_DIRECT_HISTORY_TOKENS || '256' }}
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES || '120000' }}
