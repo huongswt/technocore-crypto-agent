@@ -24,7 +24,9 @@ def patch(name, path, *variants):
         open(path, "w", encoding="utf-8").write(new)
         print(f"fork patch: {name} applied")
         return True
-    print(f"::warning title=Fork patch::{name}: {why} — bo qua")
+    # Chi in SO LAN thay / can cua tung cho (khong in ma loi rieng ra log cong khai).
+    miss = "; ".join(",".join(f"{src.count(o)}/{n}" for o, _, n in pairs) for pairs in variants)
+    print(f"::warning title=Fork patch::{name}: {why} [{miss}] — bo qua")
     return False
 
 
@@ -378,7 +380,7 @@ patch("thanh cong thi go cau dao", D, [
 patch("san coc 0.5", D, [('"min_escrow": Decimal(esc),', '"min_escrow": max(Decimal(esc), Decimal("0.5")),', 1)])
 # 24/12: vi it tien ma gap miner doi coc cao hon so du -> loi `break` ca luot, khong thu miner re hon dung sau. Bo qua rieng
 # miner do trong luot nay; het miner thi van bao low_balance nhu cu.
-patch("vi it thi thu miner re hon", D, [
+_dear = [
     ('        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n',
      '        if m["miner"] in dear:\n            return "low_balance"\n'
      '        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n', 1),
@@ -391,7 +393,9 @@ patch("vi it thi thu miner re hon", D, [
      'không đủ một phiên")\n                            dear[m["miner"]] = last\n                            continue\n'
      '                        if squeezed and limiter == "combined":', 1),
     ('            if pick is None:\n                if forced and',
-     '            if pick is None:\n                if dear:\n                    last = next(iter(dear.values()))\n                if forced and', 1)])
+     '            if pick is None:\n                if dear:\n                    last = next(iter(dear.values()))\n                if forced and', 1)]
+# Loi rieng co the khac ban cong khai o hai cho cuoi (khong bat buoc) -> van va phan chinh.
+patch("vi it thi thu miner re hon", D, _dear, _dear[:3] + _dear[4:], _dear[:4], _dear[:3])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

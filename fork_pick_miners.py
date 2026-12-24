@@ -131,6 +131,31 @@ def esc_rank(a):
     return round(ESC[a], 1) if a in ESC else 9.0
 
 
+def escrow_budget():
+    """Coc lon nhat vi tra duoc luc nay (sau 5 FLOP giu lai + phi mo + tip); khong doc duoc -> None."""
+    try:
+        import fork_fee_mode as fm
+        bal, m = fm.read_balance(), fm.read_mult()
+        if bal is None or m is None:
+            return None
+        tip = os.environ.get("FLOP_DIRECT_OPEN_TIP") or "0.15"
+        return float(bal) - float(fm.reserve(m)) - float(fm.CORE_OPEN_PER_MULT * m) - float(tip)
+    except Exception as e:
+        print(f"[fork pick] khong tinh duoc coc vi tra noi: {e!r}")
+        return None
+
+
+def affordable_first(got, budget):
+    """24/12: loi dung ca luot khi gap miner doi coc cao hon so du -> miner vi tra noi len truoc, chua ro coc o giua, dat
+    qua xep cuoi. Khong bo miner nao, giu thu tu cu trong tung nhom. Khong miner nao tra noi -> de nguyen."""
+    def group(x):
+        a = x[2].split()[0]
+        return 1 if a not in ESC else 0 if max(ESC[a], 0.5) <= budget + 1e-9 else 2
+    if budget is None or not any(group(x) == 0 for x in got):
+        return got
+    return sorted(got, key=group)
+
+
 def order_key(x, pref):
     """Bac chat luong giu nguyen (14B, cap >= HIGH_CAP); trong cung bac: coc thap -> G_n -> nhom uu tien -> ti le PAID."""
     a = x[2].split()[0]
@@ -358,6 +383,12 @@ def main():
         got = top + [x for x in got if x[2].split()[0] not in TOP_TIER]
     elif got:
         print(f"::notice::fork pick: khong miner nao dat bac chat -> ha xuong bac san (>= {fork_strict.MIN_RATE:.0%}, <= {fork_strict.MAX_BAD} het han/{fork_strict.CLEAN} kenh, PAID trong {fork_strict.FRESH_SEC // 60} phut)")
+    budget = escrow_budget() if got else None
+    order = affordable_first(got, budget)
+    if order != got:
+        print(f"::notice::fork pick: vi chi du coc {budget:.2f} FLOP -> miner re len truoc: "
+              + ", ".join(f"{x[2].split()[1][8:]} {ESC[x[2].split()[0]]:.2f}" for x in order[:5] if x[2].split()[0] in ESC))
+        got = order
     snap_kept = [e.split()[1][8:] for _, _, e in got if e.split()[0] in SNAP_ONLY]
     if snap_kept:
         print("::notice::fork pick: FLOPScan loi o " + str(len(snap_kept)) + " miner -> giu nho bang top 20 + kiem truc tiep: " + ", ".join(snap_kept))
