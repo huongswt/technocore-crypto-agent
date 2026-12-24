@@ -181,8 +181,59 @@ def reason(miner, get=None):
         why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000)[1]
         if not why and rows:
             why = size_reason(rows)
+    if not why:
+        why = own_open_fails().get(miner, "")
     _cache[miner] = (now, why)
     return why
+
+
+# 25/12: 21:59-23:28 bot mo 5 lan vao CUNG miner 5HbcKhSi, 4 lenh hong tren chain ("miner capacity full"), moi lenh mat ~1.32
+# FLOP phi + tip (5.3 FLOP). Loi rieng chi nghi miner do ~15 phut, ma vong cho offer lai dua dung no len dau. Lenh hong khong
+# tao kenh nen failed_for_us (doc compute-channels) khong thay -> doc giao dich cua vi. Khong doc duoc -> cho qua nhu cu.
+WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
+OPEN_FAIL_H = (2, 6, 24)     # so gio nghi sau 1 / 2 / >= 3 lenh mo hong trong 24 gio, tinh tu lenh hong gan nhat
+_own = {"at": 0.0, "v": {}}
+
+
+def open_fails(txs, now_ms):
+    """{miner: ly do} cac miner dang phai nghi vi lenh mo kenh cua vi nay toi ho vua hong tren chain."""
+    bad = {}
+    for t in txs or []:
+        try:
+            if t["section"] != "computeChannel" or not str(t["method"]).startswith("openChannel") or t["success"] is not False:
+                continue
+            age = (now_ms - float(t["timestamp"])) / 36e5
+            if age <= 24:
+                bad.setdefault(t["params"][0]["miner"], []).append(age)
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+    out = {}
+    for m, ages in bad.items():
+        rest = OPEN_FAIL_H[min(len(ages), len(OPEN_FAIL_H)) - 1]
+        if min(ages) < rest:
+            out[m] = f"{len(ages)} lenh mo cua vi hong tren chain trong 24 gio (nghi {rest} gio)"
+    return out
+
+
+def own_open_fails(req=None, now=None):
+    """open_fails() tu 50 giao dich gan nhat cua vi; cache CACHE_SEC giay, FLOPScan loi -> giu ket qua doc truoc do."""
+    now = time.time() if now is None else now
+    if _own["at"] and now - _own["at"] <= CACHE_SEC:
+        return _own["v"]
+    for i in range(4):
+        try:
+            r = (req or requests.get)(f"{EXP}/accounts/{WALLET}/transactions", params={"limit": 50}, timeout=TRY_TIMEOUT)
+            j = r.json() if r.ok else None
+            rows = j.get("data") if isinstance(j, dict) else j
+            if isinstance(rows, list):
+                _own["v"] = open_fails(rows, now * 1000)
+                break
+        except (requests.RequestException, ValueError):
+            pass
+        if req is None and i < 3:
+            time.sleep(2)
+    _own["at"] = now
+    return _own["v"]
 
 
 MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"

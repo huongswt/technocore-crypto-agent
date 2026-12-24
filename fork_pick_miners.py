@@ -381,6 +381,12 @@ def main():
     if len(keep) < len(got) and keep:
         print("::notice::fork pick: tam bo " + ", ".join(x[2].split()[1][8:] for x in got if x not in keep) + f" (lam hong kenh cua vi: nghi {BAN_H:g}h, lap lai thi {REPEAT_BAN_H:g}h)")
         got = keep
+    # 25/12: miner vua lam hong lenh mo cua vi (het cho) -> nghi 2/6/24 gio; loi bot cung chan (fork_strict.reason)
+    fails = fork_strict.own_open_fails()
+    out_ = [x for x in got if x[2].split()[0] in fails]
+    if out_:
+        print("::notice::fork pick: tam bo " + ", ".join(f"{x[2].split()[1][8:]} ({fails[x[2].split()[0]]})" for x in out_))
+        got = [x for x in got if x not in out_]
     # 19/12 chu vi: chi dung bac chat neu co; khong co -> ha xuong bac san (>= 80%, <= 1 het han, PAID trong 120 phut).
     # 20/12 chu vi "mo kenh lien tuc": KHONG bo bac san nua -- bac chat dung truoc, bac san xep sau (them lua chon khi
     # miner dau bang kin cho / tranh offer). Moi miner van >= bac san (80%, <= 1 het han, PAID trong 120 phut).
