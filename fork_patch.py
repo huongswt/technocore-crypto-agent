@@ -355,6 +355,17 @@ patch("cau dao loi 60 phut", D, [
      '        g.pop("wait_until", None)\n        g.pop("wait_why", None)\n'
      '        log("[direct] fork: go cau dao 6 gio cua ban cu (chu vi chot 60 phut)")\n'
      '    if int(g.get("wait_until") or 0) > now:\n        return done("backoff"', 1)])
+# 24/12 08:52: het 60 phut nghi, miner dau tien "has no valid ready info proof" (miner chua san sang, chua gui giao dich, khong
+# mat phi) van bi dem la phien hong -> nghi them 60 phut ma chua thu miner nao khac. Loi goc da noi khong dem miner chua san
+# sang -> bo rieng loi nay; miner do van nghi rieng. Loi that (Timeout, Dropped, bi hoan...) van dem nhu cu.
+patch("cau dao bo qua miner chua san sang", D, [
+    ('    fr = dict(g.get("fail_run") or {})\n    fr["n"] =',
+     '    if "no valid ready info proof" in str(msg or "").lower():\n        return\n'
+     '    fr = dict(g.get("fail_run") or {})\n    fr["n"] =', 1),
+    ('    if g.get("wait_why") == "fail breaker" and int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC:\n',
+     '    if g.get("wait_why") == "fail breaker" and (int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC\n'
+     '            or "no valid ready info proof" in str((g.get("fail_run") or {}).get("last") or "").lower()):\n', 1),
+    ('go cau dao 6 gio cua ban cu (chu vi chot 60 phut)', 'go cau dao oan (nghi 6 gio cua ban cu / miner chua san sang)', 1)])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

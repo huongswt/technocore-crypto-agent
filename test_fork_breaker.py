@@ -75,10 +75,23 @@ def test_old_six_hour_hold_is_released_but_a_60_minute_one_is_kept(tmp_path, mon
     monkeypatch.setattr("time.sleep", lambda s: None)
     monkeypatch.setattr(t, "fd", fd)
 
-    def run(wait, why):
-        st = {fd.KEY: {"wait_until": t.NOW + wait, "wait_why": why, "image": fd._env("FLOP_DIRECT_IMAGE") or fd.DEFAULT_IMAGE}}
+    def run(wait, why, last=""):
+        st = {fd.KEY: {"wait_until": t.NOW + wait, "wait_why": why, "fail_run": {"n": 10, "tripped_n": 10, "last": last}, "image": fd._env("FLOP_DIRECT_IMAGE") or fd.DEFAULT_IMAGE}}
         r = t.step(st, t.MultiCLI())
         return r["outcome"], st[fd.KEY].get("wait_why")
     assert run(5 * 3600, "fail breaker")[0] != "backoff"
     assert run(3000, "fail breaker") == ("backoff", "fail breaker")
     assert run(5 * 3600, "CLI too old for chain runtime")[0] == "backoff"
+    # 24/12: nghi oan vi miner chua san sang -> go; nghi vi loi that -> giu
+    assert run(3000, "fail breaker", "miner has no valid ready info proof for its pinned identity")[0] != "backoff"
+    assert run(3000, "fail breaker", "Transaction outcome unconfirmed (Dropped)") == ("backoff", "fail breaker")
+
+
+def test_miner_not_ready_is_not_counted_but_real_failures_are(tmp_path):
+    fd, out = _patched_core(tmp_path)
+    assert "fork patch: cau dao bo qua miner chua san sang applied" in out
+    now, g = 1_800_000_000, {"fail_run": {"n": 9, "tripped_n": 9, "miners": ["a", "b"], "last": "Dropped"}}
+    fd.breaker_fail(g, "c", "miner has no valid ready info proof for its pinned identity", now)
+    assert g["fail_run"]["n"] == 9 and not fd.breaker_check(g, now, log=lambda *a: None)
+    fd.breaker_fail(g, "d", "Transaction outcome unconfirmed (Dropped)", now)
+    assert fd.breaker_check(g, now, log=lambda *a: None) and g["wait_until"] == now + 3600
