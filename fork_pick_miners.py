@@ -74,6 +74,7 @@ def live(a, host):
     # 19/12 chu vi: coc theo muc miner doi (offer), chi bo miner doi qua tran an toan FLOP_DIRECT_MAX_FLOP.
     try:
         mins = [int((o.get("offer") or {}).get("minEscrow") or 0) / 1e18 for o in offers]
+        if mins: ESC[a] = min(mins)
         if mins and min(mins) > float(os.environ.get("FLOP_DIRECT_MAX_FLOP") or 1) + 1e-9: return None
     except (TypeError, ValueError):
         pass
@@ -120,6 +121,21 @@ def score(line):
     if why:
         print(f"[fork pick] bo {host}: {why}"); return None
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
+
+
+ESC = {}                 # 24/12: coc toi thieu miner doi (offer da ky dang hieu luc)
+
+
+def esc_rank(a):
+    """Chu vi 24/12 "uu tien mo phien voi miner coc thap": thap truoc, theo nac 0.1 FLOP; khong doc duoc offer -> xep sau."""
+    return round(ESC[a], 1) if a in ESC else 9.0
+
+
+def order_key(x, pref):
+    """Bac chat luong giu nguyen (14B, cap >= HIGH_CAP); trong cung bac: coc thap -> G_n -> nhom uu tien -> ti le PAID."""
+    a = x[2].split()[0]
+    return (-model_size(x[2]), -(CAP.get(a, 0) >= HIGH_CAP), esc_rank(a), -(GN.get(a, 0) // 1_000_000),
+            pref.get(a, 999), -x[0], -x[1])
 
 
 CAP = {}                 # 20/12: cap trung vi cua miner (tu FLOPScan)
@@ -308,8 +324,10 @@ def main():
     # 18/12 chu vi: nhom uu tien tu fork_rank_miners.py (moi 4 gio, >= 1000 phien/24h, >= 80% agent khac nhau, xep Gn/gio).
     # Chi doi THU TU: moi miner van phai qua het kiem tra (luat PAID, cap 0, offer, ready, model) nhu cu.
     pref = preferred()
-    got.sort(key=lambda x: (-model_size(x[2]), -(CAP.get(x[2].split()[0], 0) >= HIGH_CAP),
-                            -(GN.get(x[2].split()[0], 0) // 1_000_000), pref.get(x[2].split()[0], 999), -x[0], -x[1]))
+    got.sort(key=lambda x: order_key(x, pref))
+    low = [f"{e.split()[1][8:]} {ESC[e.split()[0]]:.2f}" for _, _, e in got[:8] if e.split()[0] in ESC]
+    if low:
+        print("::notice::fork pick: miner coc thap xep truoc (FLOP toi thieu): " + ", ".join(low))
     top_gn = [f"{e.split()[1][8:]} {GN.get(e.split()[0], 0) / 1e6:.1f}M" for _, _, e in got[:6] if GN.get(e.split()[0])]
     if top_gn:
         print("::notice::fork pick: G_n trung vi/kenh PAID (xep truoc): " + ", ".join(top_gn))
