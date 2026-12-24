@@ -15,7 +15,7 @@ SLACK = Decimal("0.1")
 
 
 def open_tip():
-    """Tip moi lenh mo kenh (chu vi 24/12: 0.05), khong hoan lai -> tinh vao phi mo."""
+    """Tip moi lenh mo kenh (chu vi 24/12: 0.15), khong hoan lai -> tinh vao phi mo."""
     t = Decimal(os.environ.get("FLOP_DIRECT_OPEN_TIP") or "0")
     return min(max(t, Decimal(0)), Decimal("0.5"))
 
@@ -27,7 +27,7 @@ def cap_balance(bal, mult, reserve, escrow, keep=Decimal(5), tip=Decimal(0)):
     n = int(((bal - keep) / (escrow + OPEN_PER_MULT * mult + tip)).to_integral_value(rounding=ROUND_FLOOR))
     if n < 1:
         return bal                                       # duoi mot phien: loi tu chan bang phan chua nhu cu
-    return min(bal, reserve + CORE_OPEN_PER_MULT * mult + escrow * n + min(tip * n, escrow / 2) + SLACK)   # phan tip < 1 coc: loi khong mo them kenh
+    return min(bal, reserve + CORE_OPEN_PER_MULT * mult + escrow * n + min(tip * n, escrow - Decimal("0.15")) + SLACK)   # phan tip < 1 coc: loi khong mo them kenh
 
 
 def balance_guard(fn, fee_fn, per_mult):

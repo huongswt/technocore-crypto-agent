@@ -80,7 +80,7 @@ def test_patch_appends_a_valid_wrapper():
 @pytest.mark.parametrize("bal", ["7.53", "7.6", "9.7", "9.75", "12.1", "14.54", "20.85", "60"])
 @pytest.mark.parametrize("core_takes_tip", [False, True])
 def test_tip_is_counted_and_wallet_stays_above_5(bal, core_takes_tip):
-    b, t = D(bal), D("0.05")
+    b, t = D(bal), D("0.15")
     seen = g.cap_balance(b, M, R, E, tip=t)
     n = max(0, int((seen - R - D("0.99")) / (E + (t if core_takes_tip else 0))))
     assert seen <= b and b - n * (E + D("1.167") + t) >= 5
@@ -88,10 +88,10 @@ def test_tip_is_counted_and_wallet_stays_above_5(bal, core_takes_tip):
         assert n == int((b - 5) / (E + D("1.17") + t))
 
 
-def test_owner_tip_005_in_workflow_and_env(monkeypatch):
+def test_owner_tip_015_in_workflow_and_env(monkeypatch):
     y = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
-    assert "FLOP_DIRECT_OPEN_TIP: ${{ vars.FLOP_DIRECT_OPEN_TIP || '0.05' }}" in y
-    monkeypatch.setenv("FLOP_DIRECT_OPEN_TIP", "0.05")
-    assert g.open_tip() == D("0.05")
+    assert "FLOP_DIRECT_OPEN_TIP: ${{ vars.FLOP_DIRECT_OPEN_TIP || '0.15' }}" in y
+    monkeypatch.setenv("FLOP_DIRECT_OPEN_TIP", "0.15")
+    assert g.open_tip() == D("0.15")
     monkeypatch.delenv("FLOP_DIRECT_OPEN_TIP")
     assert g.open_tip() == 0
