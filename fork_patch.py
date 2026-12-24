@@ -374,6 +374,8 @@ patch("thanh cong thi go cau dao", D, [
      '        g.pop("wait_until", None)\n        g.pop("wait_why", None)\n', 1),
     ('    if g.get("wait_why") == "fail breaker" and (int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC\n',
      '    if g.get("wait_why") == "fail breaker" and (not g.get("fail_run") or int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC\n', 1)])
+# 24/12 chu vi "coc theo miner": coc = minEscrow cua offer; san 0.5 vi faucet chi cho xin tiep khi da chi >= 0.5 tu lan nhan truoc.
+patch("san coc 0.5", D, [('"min_escrow": Decimal(esc),', '"min_escrow": max(Decimal(esc), Decimal("0.5")),', 1)])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

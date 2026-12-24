@@ -79,7 +79,7 @@ def test_reserve_notice_states_current_escrow_rule(capsys):
     import fork_fee_mode
     fork_fee_mode.write_reserve(Decimal(100))
     out = capsys.readouterr().out
-    assert "co dinh 1.15" in out and "toi da 1.5" not in out
+    assert "theo muc miner doi" in out and "toi da 1.5" not in out
 
 
 def test_opens_down_to_7_5_and_always_keeps_5(monkeypatch):

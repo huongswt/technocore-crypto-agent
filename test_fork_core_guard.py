@@ -95,3 +95,34 @@ def test_owner_tip_015_in_workflow_and_env(monkeypatch):
     assert g.open_tip() == D("0.15")
     monkeypatch.delenv("FLOP_DIRECT_OPEN_TIP")
     assert g.open_tip() == 0
+
+
+@pytest.mark.parametrize("bal", ["6.8", "7.53", "8.8", "9.61", "12.08", "14.54", "20.85", "60"])
+def test_offer_escrow_any_mix_keeps_wallet_above_5(bal):
+    """Coc theo offer 0.45-1.15: thu moi cach tron, loi chi dem tong coc."""
+    import itertools
+    b, t = D(bal), D("0.15")
+    x = g.offer_balance(b, M, R, tip=t) - R - D("0.99")
+    assert x + R + D("0.99") <= b
+    for lo, hi in itertools.product(("0.45", "0.5", "0.8"), ("1.0", "1.15")):
+        for highs in range(0, 4):
+            left, spent = x, D(0)
+            for e in [D(hi)] * highs + [D(lo)] * 60:
+                if e <= left:
+                    left -= e
+                    spent += e + D("1.167") + t
+            assert b - spent >= 5, (lo, hi, highs)
+
+
+def test_offer_escrow_opens_more_cheap_channels():
+    f = lambda b: int((g.offer_balance(D(b), M, R, tip=D("0.15")) - R - D("0.99")) / D("0.5"))
+    assert f("9.61") == 2 and f("12.08") == 3 and f("14.54") == 5
+    assert g.offer_balance(D(9), M, D(1000000)) == 9
+
+
+def test_guard_uses_offer_mode_from_env(monkeypatch):
+    for k, v in (("FLOP_DIRECT_FEE_RESERVE", "5.39"), ("FLOP_DIRECT_MAX_FLOP", "1.15"), ("FLOP_DIRECT_OPEN_TIP", "0.15"),
+                 ("FLOP_DIRECT_ESCROW_FROM_OFFER", "on")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("FORK_KEEP_FLOP", raising=False)
+    assert g.balance_guard(lambda a: 9.61, lambda: D(1), lambda: D("0.01"))("x") == pytest.approx(float(g.offer_balance(D("9.61"), M, R, tip=D("0.15"))))

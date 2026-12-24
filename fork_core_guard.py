@@ -30,6 +30,24 @@ def cap_balance(bal, mult, reserve, escrow, keep=Decimal(5), tip=Decimal(0)):
     return min(bal, reserve + CORE_OPEN_PER_MULT * mult + escrow * n + min(tip * n, escrow - Decimal("0.15")) + SLACK)   # phan tip < 1 coc: loi khong mo them kenh
 
 
+LOW = Decimal("0.45")          # coc nho nhat co the gap khi coc theo offer (san 0.5 dat trong fork_patch.py)
+
+
+def offer_balance(bal, mult, reserve, keep=Decimal(5), tip=Decimal(0)):
+    """Coc theo offer: loi chi dem TONG coc <= X, khong biet se mo may kenh va khong tru phi mo cua kenh sau. Chon X lon nhat
+    ma du chia thanh nhieu kenh coc LOW nhat co the thi sau moi phi mo + tip vi van >= keep."""
+    if reserve >= 1000 or mult <= 0:
+        return bal
+    budget, cost, best = bal - keep, OPEN_PER_MULT * mult + tip, Decimal(0)
+    for k in range(1, 200):
+        x = min(budget - k * cost, LOW * (k + 1) - Decimal("0.01"))      # X < LOW x (k+1) -> khong the mo qua k kenh
+        if x >= LOW * k:
+            best = max(best, x)
+        elif budget < k * cost:
+            break
+    return bal if best <= 0 else min(bal, reserve + CORE_OPEN_PER_MULT * mult + best)
+
+
 def balance_guard(fn, fee_fn, per_mult):
     def balance(addr):
         b = fn(addr)
@@ -37,10 +55,13 @@ def balance_guard(fn, fee_fn, per_mult):
             if b is None or fee_fn is None:
                 return b
             real = Decimal(str(b))
-            out = cap_balance(real, Decimal(str(fee_fn())) / per_mult(),
-                              Decimal(os.environ.get("FLOP_DIRECT_FEE_RESERVE") or "0"),
-                              Decimal(os.environ.get("FLOP_DIRECT_MAX_FLOP") or "1.15"),
-                              Decimal(os.environ.get("FORK_KEEP_FLOP") or "5"), open_tip())
+            mult = Decimal(str(fee_fn())) / per_mult()
+            reserve = Decimal(os.environ.get("FLOP_DIRECT_FEE_RESERVE") or "0")
+            keep = Decimal(os.environ.get("FORK_KEEP_FLOP") or "5")
+            if (os.environ.get("FLOP_DIRECT_ESCROW_FROM_OFFER") or "").strip().lower() in ("1", "on", "true", "yes"):
+                out = offer_balance(real, mult, reserve, keep, open_tip())
+            else:
+                out = cap_balance(real, mult, reserve, Decimal(os.environ.get("FLOP_DIRECT_MAX_FLOP") or "1.15"), keep, open_tip())
         except Exception:
             return b
         if out < real:

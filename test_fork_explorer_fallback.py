@@ -98,17 +98,17 @@ def test_norm_ss58_and_flopmesh_parse():
 
 
 def test_workflow_long_channel_settings():
-    """Chu vi 24/12 'nang len 8 luot': coc co dinh 1.15, toi da 8 luot; thoi han giu 1200 khoi (tran cua offer)."""
+    """Chu vi 24/12 'nang len 8 luot': coc theo miner (tran 1.15), toi da 8 luot; thoi han giu 1200 khoi (tran cua offer)."""
     wf = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     al = open(".github/workflows/miner_autolist.yml", encoding="utf-8").read()
     for f in (wf, al):
-        assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'off' }}" in f
+        assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'on' }}" in f
         assert "FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}" in f
         assert "FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '8' }}" in f
         assert "FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '2600' }}" in f
         assert "FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}" in f
     assert "FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '4300' }}" in wf and "timeout-minutes: 80" in wf
-    assert 'FORK_MIN_SESSION: "1.15"' in wf
+    assert 'FORK_MIN_SESSION: "0.1"' in wf
     assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf
 
 

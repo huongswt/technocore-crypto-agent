@@ -82,7 +82,7 @@ jobs:
           FLOP_DIRECT_CONTEXT_BYTES: ${{ vars.FLOP_DIRECT_CONTEXT_BYTES || '120000' }}
           FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '2600' }}
           FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}
-          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'off' }}
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'on' }}
           FLOP_DIRECT_GATE: ${{ vars.FLOP_DIRECT_GATE || 'off' }}  # fork: giong agent (luat miner o fork_strict)
           FLOP_DIRECT_AUTO_TOTAL: ${{ vars.FLOP_DIRECT_AUTO_TOTAL }}
           FLOP_DIRECT_AUTO_DENY: ${{ vars.FLOP_DIRECT_AUTO_DENY }}

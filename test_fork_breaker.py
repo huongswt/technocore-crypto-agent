@@ -112,3 +112,8 @@ def test_success_releases_the_breaker_hold_but_not_other_holds(tmp_path):
     g = {"wait_until": now + 60, "wait_why": "rpc unreachable"}
     fd.breaker_ok(g)
     assert g["wait_until"] == now + 60
+
+
+def test_offer_escrow_floor_patch_applies(tmp_path):
+    _, out = _patched_core(tmp_path)
+    assert "fork patch: san coc 0.5 applied" in out

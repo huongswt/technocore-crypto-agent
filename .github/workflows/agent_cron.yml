@@ -482,12 +482,12 @@ jobs:
           # Fork 10/12 (chủ ví chốt): tối đa 0.5 FLOP mỗi phiên — chi gần hết faucet VÀ được nhiều G_n (bài FLOP Labs 10/12).
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
-          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}  # chu vi 22/12 'doi sang 15 luot': coc co dinh 1.15 (nhu 5GBXRwNp: 15 luot, 20M G_n)
-          FORK_MIN_SESSION: "1.15"  # 22/12: kenh 15 luot coc 1.15, khong mo kenh coc non; truoc do chu vi 20/12 20:40: coc = muc miner doi trong offer (vd 0.5), khong ep san 1 FLOP
+          FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}  # chu vi 24/12 'coc theo miner': day chi la TRAN, coc that = minEscrow cua offer
+          FORK_MIN_SESSION: "0.1"  # chu vi 24/12 10:35: coc theo muc miner doi (san 0.5 de du dieu kien faucet, tran 1.15)
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '0' }}
           FORK_PROMPT_CHARS: ${{ vars.FORK_PROMPT_CHARS || '48000' }}  # 20/12: de toi da ~5000 chu (~12k token, vua ngu canh 32k)
           # ban chinh #407: coc theo offer cua miner (tran = MAX_FLOP); fork de trong = coc co dinh 1 FLOP (chu vi).
-          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'off' }}
+          FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'on' }}
           FLOP_DIRECT_ESCROW_CAP: ${{ vars.FORK_ESCROW_SAFETY_MAX || '1.25' }}  # fork 20/12: coc theo offer, tran 1.25
           # Offer quá đắt: minEscrow > MAX_OVERPAY lần chi phí việc ước lượng (mặc định 3; 0 = tắt) VÀ dư >=
           # OVERPAY_MIN_FLOP (mặc định 1) -> không mua của miner đó (escrow là chi phí, settle hợp tác trả hết).
