@@ -513,6 +513,8 @@ jobs:
           FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '7' }}  # chu vi 22/12 14:00: toi da 7 luot/kenh (loi rieng tu dung khi khong kip chot), 256 token/luot, 120 KB
           FLOP_DIRECT_PREPARE_CLOSE_SEC: ${{ vars.FLOP_DIRECT_PREPARE_CLOSE_SEC }}
           FLOP_DIRECT_SALVAGE: ${{ vars.FLOP_DIRECT_SALVAGE }}
+          # Tip (FLOP) kèm mỗi lệnh mở kênh để vào khối khi mạng nghẽn; không hoàn lại. Trống/0 = tắt, trần cứng 0.5.
+          FLOP_DIRECT_OPEN_TIP: ${{ vars.FLOP_DIRECT_OPEN_TIP }}
           FLOP_DIRECT_FAST_TURNS: ${{ vars.FLOP_DIRECT_FAST_TURNS }}
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
