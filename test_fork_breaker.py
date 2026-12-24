@@ -82,6 +82,9 @@ def test_old_six_hour_hold_is_released_but_a_60_minute_one_is_kept(tmp_path, mon
     assert run(5 * 3600, "fail breaker")[0] != "backoff"
     assert run(3000, "fail breaker") == ("backoff", "fail breaker")
     assert run(5 * 3600, "CLI too old for chain runtime")[0] == "backoff"
+    # 24/12: chuoi loi da duoc mot phien thanh cong xoa ma lan nghi con sot -> go
+    st = {fd.KEY: {"wait_until": t.NOW + 3000, "wait_why": "fail breaker", "image": fd._env("FLOP_DIRECT_IMAGE") or fd.DEFAULT_IMAGE}}
+    assert t.step(st, t.MultiCLI())["outcome"] != "backoff"
     # 24/12: nghi oan vi miner chua san sang -> go; nghi vi loi that -> giu
     assert run(3000, "fail breaker", "miner has no valid ready info proof for its pinned identity")[0] != "backoff"
     assert run(3000, "fail breaker", "Transaction outcome unconfirmed (Dropped)") == ("backoff", "fail breaker")
@@ -95,3 +98,17 @@ def test_miner_not_ready_is_not_counted_but_real_failures_are(tmp_path):
     assert g["fail_run"]["n"] == 9 and not fd.breaker_check(g, now, log=lambda *a: None)
     fd.breaker_fail(g, "d", "Transaction outcome unconfirmed (Dropped)", now)
     assert fd.breaker_check(g, now, log=lambda *a: None) and g["wait_until"] == now + 3600
+
+
+def test_success_releases_the_breaker_hold_but_not_other_holds(tmp_path):
+    """24/12 09:26: lenh mo thu hai Timeout trong luc kenh dau dang chay tot."""
+    fd, out = _patched_core(tmp_path)
+    assert "fork patch: thanh cong thi go cau dao applied" in out
+    now, g = 1_800_000_000, {"fail_run": {"n": 10, "tripped_n": 10, "miners": ["a", "b"]}}
+    fd.breaker_fail(g, "c", "Transaction outcome unconfirmed (Timeout)", now)
+    assert fd.breaker_check(g, now, log=lambda *a: None) and g["wait_until"] == now + 3600
+    fd.breaker_ok(g)
+    assert not {"fail_run", "wait_until", "wait_why"} & set(g)
+    g = {"wait_until": now + 60, "wait_why": "rpc unreachable"}
+    fd.breaker_ok(g)
+    assert g["wait_until"] == now + 60
