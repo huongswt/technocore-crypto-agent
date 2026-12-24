@@ -55,7 +55,7 @@ def get(url, **q):
     return None
 
 
-def live(a, host):
+def live(a, host, allow_empty=False):
     """Kiem TRUC TIEP ngay luc nay (khong cache): endpoint info-proof ready + model, offer da ky tren mailbox co
     coc toi thieu <= tran an toan. Dat -> slug model, khong -> None. Dung cho ca duong FLOPScan va duong du phong."""
     try:
@@ -70,7 +70,13 @@ def live(a, host):
               if (o.get("offer") or {}).get("miner") == a and o.get("minerSignature")]
     # 22/12: mailbox chinh hay 503, ban sao FLOPMesh thieu offer cua miner ngoai FLOPMesh -> chi 3/20 miner uu tien lot vao.
     # Loi bot tu xin offer THANG tu miner (va kiem coc) -> nhom cong suat cao da cham dat thi cho qua buoc nay.
-    if not offers: return slug if a in hicap() else None
+    # 24/12 21:06: 41 miner dat luat nhung 22 (co 8 miner cap 39-59 nghin) bi loai chi vi DUNG GIAY nay chua co offer: offer 1 FLOP
+    # bi gianh trong vai giay roi dang lai. allow_empty -> giu, xep sau miner dang co offer; loi hoi lai offer (fork_patch).
+    if not offers:
+        if a in hicap(): return slug
+        if not allow_empty: return None
+        NO_OFFER.add(a)
+        return slug
     # 19/12 chu vi: coc theo muc miner doi (offer), chi bo miner doi qua tran an toan FLOP_DIRECT_MAX_FLOP.
     try:
         mins = [int((o.get("offer") or {}).get("minEscrow") or 0) / 1e18 for o in offers]
@@ -83,9 +89,10 @@ def live(a, host):
 
 def score(line):
     a, host = line.split()[:2]
-    slug = live(a, host)
+    slug = live(a, host, allow_empty=True)
     if not slug: return None
     rows = fork_strict.fetch(a, get=get, budget_end=T0 + BUDGET - 10) or []
+    if not rows and a in NO_OFFER: return None      # khong doc duoc lich su LAN khong co offer -> khong giu
     if not rows:
         # 20/12: FLOPScan 503 o tung miner tung loai gan het miner moi luot. Miner trong bang top 20 (lich su settle tu
         # FLOPScan, <= SNAP_MAX_H gio) va vua qua kiem truc tiep (endpoint + model + offer) -> giu, xep SAU miner doc duoc.
@@ -123,6 +130,7 @@ def score(line):
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
 
 
+NO_OFFER = set()         # 24/12: miner chua co offer luc quet (van phai dat du luat PAID / cap / ready)
 ESC = {}                 # 24/12: coc toi thieu miner doi (offer da ky dang hieu luc)
 
 
@@ -389,6 +397,9 @@ def main():
         print(f"::notice::fork pick: vi chi du coc {budget:.2f} FLOP -> miner re len truoc: "
               + ", ".join(f"{x[2].split()[1][8:]} {ESC[x[2].split()[0]]:.2f}" for x in order[:5] if x[2].split()[0] in ESC))
         got = order
+    waiting = [e.split()[1][8:] for _, _, e in got[:TOP] if e.split()[0] in NO_OFFER]
+    if waiting:
+        print(f"::notice::fork pick: giu {len(waiting)} miner dat luat dang cho offer moi: " + ", ".join(waiting[:8]))
     snap_kept = [e.split()[1][8:] for _, _, e in got if e.split()[0] in SNAP_ONLY]
     if snap_kept:
         print("::notice::fork pick: FLOPScan loi o " + str(len(snap_kept)) + " miner -> giu nho bang top 20 + kiem truc tiep: " + ", ".join(snap_kept))

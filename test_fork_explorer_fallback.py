@@ -120,7 +120,7 @@ def test_normal_pick_also_marks_verified_miners_for_pre_session_check():
 
 def test_score_keeps_top20_miner_when_flopscan_fails(monkeypatch):
     fp._SNAP.clear(); fp.SNAP_ONLY.clear()
-    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    monkeypatch.setattr(fp, "live", lambda a, h, **k: "qwen/qwen3-14b")
     monkeypatch.setattr(fp.fork_strict, "fetch", lambda *a, **k: None)
     monkeypatch.setattr(fp, "snapshot_rank", lambda now=None: {GOOD: 0})
     got = fp.score(f"{GOOD} antju5.5-am.fr")
@@ -152,7 +152,7 @@ def test_workflow_passes_offer_feed_to_agent():
 
 def test_score_records_median_cap(monkeypatch):
     fp.CAP.clear()
-    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    monkeypatch.setattr(fp, "live", lambda a, h, **k: "qwen/qwen3-14b")
     now = time.time() * 1000
     rows = [{"capGflopsPerSec": c, "paymentStatus": "PAID", "openedAt": now - i * 60000, "settledAt": now - i * 60000,
              "modelHash": fp.fork_strict.MODEL_14B} for i, c in enumerate([14000, 15000, 0, 13000] * 15)]
@@ -181,7 +181,7 @@ def test_snapshot_skips_low_paid_miners(tmp_path, monkeypatch):
 
 def test_score_records_median_gn_of_paid(monkeypatch):
     fp.GN.clear()
-    monkeypatch.setattr(fp, "live", lambda a, h: "qwen/qwen3-14b")
+    monkeypatch.setattr(fp, "live", lambda a, h, **k: "qwen/qwen3-14b")
     now = time.time() * 1000
     rows = [{"capGflopsPerSec": 14000, "paymentStatus": "PAID" if i % 3 else "REFUNDED", "aggregateGn": g,
              "openedAt": now - i * 60000, "settledAt": now - i * 60000, "modelHash": fp.fork_strict.MODEL_14B}

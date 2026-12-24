@@ -301,6 +301,68 @@ if all(x in _d for x in _need) and "_fork_sweep_wrap" not in _d:
         print(f"::warning title=Fork patch::quet kenh khoa: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::quet kenh khoa: thieu " + ", ".join(x.strip() for x in _need if x not in _d) + " — bo qua")
+# 24/12: offer 1 FLOP bi gianh trong vai giay roi miner dang lai -> hoi MOT lan thuong thay trong, bot nghi ca luot du vi du
+# tien (20:39-21:00 vi 15.33 FLOP, 0 kenh). Boc offers_fn: trong / toan offer dat hon tran thi hoi lai moi 4 s, toi da 3 lan moi
+# miner, ca luot <= 240 s. Chi DOC mailbox; khong doi luat chon miner, coc hay phi.
+_OP = r'''
+
+# --- fork: hoi lai offer (boc run_step) ---
+def _fork_offer_poll(fn, cap, clock, sleep, left, log, budget=240, tries=3, gap=4):
+    spent = [0.0]
+
+    def cheap(rows):
+        for r in rows or []:
+            try:
+                if Decimal(str(((r or {}).get("offer") or {}).get("minEscrow"))) / 10 ** 18 <= cap:
+                    return True
+            except (ArithmeticError, ValueError, TypeError, AttributeError):
+                continue
+        return False
+
+    def offers(miner, model_hash):
+        rows, t0 = fn(miner, model_hash), clock()
+        for i in range(tries):
+            if cheap(rows) or spent[0] + (clock() - t0) + gap > budget or left() < 900:
+                break
+            sleep(gap)
+            try:
+                rows = fn(miner, model_hash)
+            except Exception:
+                break
+            if cheap(rows):
+                log(f"[fork] offer cua {str(miner)[:8]}... xuat hien sau {i + 1} lan hoi lai")
+        spent[0] += max(0.0, clock() - t0)
+        return rows
+    return offers
+
+
+def _fork_offer_wrap(_orig):
+    def run_step(state, *a, **kw):
+        fn = kw.get("offers_fn")
+        try:
+            cap = Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0")
+        except ArithmeticError:
+            cap = Decimal(0)
+        if fn is not None and cap >= Decimal("0.5"):          # vi can (tran 0.1) thi khong hoi lai vo ich
+            clock, dl = kw.get("clock") or time.time, kw.get("deadline")
+            kw["offers_fn"] = _fork_offer_poll(fn, cap, clock, time.sleep, lambda: 9e9 if dl is None else dl - clock(),
+                                               kw.get("log") or print)
+        return _orig(state, *a, **kw)
+    return run_step
+
+
+run_step = _fork_offer_wrap(run_step)
+'''
+_d = open(D, encoding="utf-8").read()
+if all(x in _d for x in ("def run_step(state", "offers_fn", "def _env(", "import time", "Decimal")) and "_fork_offer_wrap" not in _d:
+    try:
+        compile(_d + _OP, D, "exec")
+        open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _OP)
+        print("fork patch: hoi lai offer applied")
+    except SyntaxError as e:
+        print(f"::warning title=Fork patch::hoi lai offer: khong bien dich duoc ({e.msg}) — bo qua")
+else:
+    print("::warning title=Fork patch::hoi lai offer: khong thay run_step / offers_fn — bo qua")
 # 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho
 # trong 1000/24h) va xoa moc chi -> mat ~259 FLOP. Boc flop_agent_claim.run_step: kiem lai han muc NGAY TRUOC khi xin.
 _CG = r'''
