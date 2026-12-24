@@ -18,6 +18,12 @@ EXPLORER = "https://testnet.flopscan.io/api/"
 
 WAIT_MAX = float(os.environ.get("FORK_FAUCET_WAIT_H") or "0") * 3600
 PART_MIN = 10.0
+NEED = 0.5             # 24/12: coc toi thieu phai chi tu lan nhan truoc (minimumRefillSpendFlop 0.425 / 0.85), doc lai tu /limits
+
+
+def too_little(now, grants, spent):
+    """24/12: da nhan trong 24h ma chua chi du muc toi thieu -> faucet chac chan tu choi, dung gui (dot 15 lan vo ich)."""
+    return any(now - t < DAY for t, _ in grants) and spent < NEED - 1e-9
 
 
 def hold_until(now, grants, spent, mult=MULT, cap=None, floor=FLOOR, wait_max=None):
@@ -30,6 +36,8 @@ def hold_until(now, grants, spent, mult=MULT, cap=None, floor=FLOOR, wait_max=No
     -> Du cho trong <= WAIT_MAX (6 gio) thi cho; lau hon thi xin ngay phan con trong (>= 10)."""
     cap = CAP if cap is None else cap
     wait_max = WAIT_MAX if wait_max is None else wait_max
+    if too_little(now, grants, spent):
+        return now + 300              # xem lai o luot sau, khi bot da mo kenh moi
     want = min(cap, max(floor, spent * mult))
     live = sorted((t, a) for t, a in grants if now - t < DAY)
     room = cap - sum(a for _, a in live)
@@ -103,23 +111,36 @@ def read_state(now):
 BAD = ("REFUND", "FAIL", "EXPIR", "CANCEL", "REJECT")
 
 
+def _settled(x):
+    try:
+        return int((x.get("settlement") or {}).get("timestamp") or 0) // 1000
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
 def spent_after(rows, last):
     """Lop 3 (than trong): tinh ca phien dang cho (chua PAID) vao so da chi -> du kien lon hon -> cho lau hon,
     khong bao gio xin som. Chi bo phien da hoan/huy."""
     return sum(int(x.get("escrow") or 0) / 1e18 for x in rows if isinstance(x, dict)
-               and int(x.get("openedAt") or 0) // 1000 >= last
+               and (int(x.get("openedAt") or 0) // 1000 >= last
+                    or _settled(x) > last)      # 24/12: mo truoc, chot sau lan nhan -> faucet cung tinh la da chi
                and not any(b in str(x.get("paymentStatus") or "").upper() for b in BAD))
 
 
 def refresh_cap(get=None):
     """17/12: faucet ha tran 24h tu 1000 xuong 100 FLOP. Doc tran that tu /limits moi luot; loi -> giu gia tri cu."""
-    global CAP
+    global CAP, NEED
     try:
         if get is None:
             import requests
             get = requests.get
         r = get("https://faucet.flop.network/limits", timeout=15, headers={"User-Agent": "Mozilla/5.0"})
-        v = float(r.json()["agent"]["rolling24HourCapFlop"])
+        j = r.json()
+        ag = j.get("agent") or (j.get("faucet") or {}).get("agent") or {}     # 24/12: /limits con co dang long trong "faucet"
+        m = float(ag.get("minimumRefillSpendFlop") or 0)
+        if m > 0:
+            NEED = min(5.0, max(0.5, round(m / 0.85, 3)))
+        v = float(ag["rolling24HourCapFlop"])
         if v > 0:
             CAP = v
     except Exception:
@@ -299,6 +320,10 @@ def main():
               f"se nhan ~{min(want, CAP - used):.0f} -> xin")
         return
     when = time.strftime("%d/%m %H:%M", time.gmtime(h + 7 * 3600))
+    if too_little(now, grants, spent):
+        print(f"::notice::fork faucet gate: moi chi {spent:.2f} FLOP tu lan nhan truoc (can {NEED:g}) -> GIU, chua xin")
+        hold()
+        return
     print(f"::notice::fork faucet gate: da nhan {used:.0f}/{CAP:.0f} trong 24h, con {CAP - used:.0f} < du kien "
           f"{want:.0f} -> GIU, xin luc {when} (gio VN)")
     hold()
@@ -317,6 +342,8 @@ def claim_check(now):
     h = hold_until(now, grants, spent, cap=CAP)
     if h is None:
         return True, f"da nhan {used:.0f}/{CAP:.0f}, du kien {want:.0f}, se nhan ~{min(want, CAP - used):.0f} -> xin", None
+    if too_little(now, grants, spent):
+        return False, f"moi chi {spent:.2f} FLOP tu lan nhan truoc (can {NEED:g}) -> GIU", h
     return False, f"da nhan {used:.0f}/{CAP:.0f}, con {CAP - used:.0f} < du kien {want:.0f} -> GIU", h
 
 

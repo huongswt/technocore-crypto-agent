@@ -1,4 +1,6 @@
 """Fork 14/12: cong han muc faucet — khong bao gio xin khi 24h con thieu cho khoan 2 x da chi."""
+import time
+
 import pytest
 import fork_faucet_gate as g
 
@@ -275,3 +277,40 @@ def test_owner_cadence_20s_survives_upstream_pause(monkeypatch):
     assert [m.busy_pause(w)[0] for w in (None, 1, 28, 90)] == [20] * 4
     body = open("flop_agent_claim.py", encoding="utf-8").read()
     assert "pause, why = busy_pause(wait)" in body and "nap(pause)" in body      # ban goc van dung ham nay
+
+
+# --- 24/12: da nhan ma chua chi du muc toi thieu -> khong xin (GitHub xin vo ich moi luot khi mang nghen) ---------
+def test_no_spend_since_last_grant_holds(monkeypatch, tmp_path, capsys):
+    env = tmp_path / "env"
+    monkeypatch.setenv("GITHUB_ENV", str(env))
+    now = time.time()
+    monkeypatch.setattr(g, "read_state", lambda n: ([(n - 6 * 3600, 10.0)], 0.0))
+    g.main()
+    assert "FORK_FAUCET_HOLD=1" in env.read_text() and "can 0.5" in capsys.readouterr().out
+    ok, why, until = g.claim_check(now)
+    assert not ok and "GIU" in why and until == now + 300
+
+
+def test_enough_spend_or_day_passed_claims():
+    now = 10 * D
+    assert g.hold_until(now, [(now - 3600, 10.0)], 0.5, cap=100) is None
+    assert g.hold_until(now, [(now - D - 1, 10.0)], 0.0, cap=100) is None
+    assert g.hold_until(now, [], 0.0, cap=100) is None                # vi moi: khong chan
+
+
+def test_spent_counts_channel_settled_after_grant():
+    old = {**ch(10, 1.15, "PAID"), "settlement": {"timestamp": 60_000}}
+    before = {**ch(10, 9, "PAID"), "settlement": {"timestamp": 40_000}}
+    assert abs(g.spent_after([old, before, ch(10, 5, "PAID")], 50) - 1.15) < 1e-9
+
+
+def test_refresh_reads_min_spend_from_both_shapes(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(g, "NEED", 0.5)
+    monkeypatch.setattr(g, "CAP", 1.0)
+    ag = {"rolling24HourCapFlop": 100, "minimumRefillSpendFlop": "1.7"}
+    for body in ({"agent": ag}, {"faucet": {"agent": ag}}):
+        g.CAP, g.NEED = 1.0, 0.5
+        class R:
+            def json(self, b=body): return b
+        assert g.refresh_cap(get=lambda *a, **k: R()) == 100.0 and g.NEED == 2.0
