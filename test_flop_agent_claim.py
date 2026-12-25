@@ -419,9 +419,9 @@ def test_busy_tries_env_default_and_clamp(monkeypatch):
         assert fac.busy_tries() == want
 
 
-def test_burst_cadence_one_send_a_minute():
-    # chủ ví 25/12: 60 giây gửi một lần, tối đa 20 lần, mỗi 20 phút một đợt
-    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (20, 60, 1200)
+def test_burst_cadence_15_sends_20_seconds_apart():
+    # chủ ví 25/12 tối: 15 lần cách nhau 20 giây, mỗi 20 phút một đợt
+    assert (fac.BUSY_TRIES_MAX, fac.BUSY_PAUSE_SEC, fac.BUSY_BURST_WAIT) == (15, 20, 1200)
     assert (fac.BUSY_TRIES_MAX - 1) * fac.BUSY_PAUSE_SEC < fac.BUSY_BURST_WAIT
 
 
@@ -543,12 +543,12 @@ def test_burst_stops_before_window_closes_then_next_window(monkeypatch):
     monkeypatch.setenv("FLOP_FAUCET_BUSY_TRIES", "15")
     sent, slept = [], []
     busy = (503, {"reason": "faucet_busy", "queue": "busy"}, None)
-    t0 = CYCLE0 + 21 * 60                                   # phút 21 của khung 14-4 (hết ở phút 24 = 1440 s)
+    t0 = CYCLE0 + 22 * 60                                   # phút 22 của khung 14-4 (hết ở phút 24 = 1440 s)
     w = fac.claim_window("14-4")
     rec, out, _ = fac.run_step({}, KEY, ADDR, t0, _get(), _post([busy] * 15, sent), sleep=slept.append,
                                log=lambda m: None, window=w)
     # chỉ gửi khi còn > SEND_MARGIN trước khi hết khung (1440 s)
-    n = next(k for k in range(15) if not fac.in_window(t0 + k * fac.BUSY_PAUSE_SEC, w))   # lần đầu ra khỏi khung
+    n = next(k for k in range(16) if not fac.in_window(t0 + k * fac.BUSY_PAUSE_SEC, w))   # lần đầu ra khỏi khung
     assert 1 < n < 15
     assert out == "busy-edge-keep-nonce:503" and len(sent) == n and len(slept) == n - 1
     assert rec["next_ts"] == CYCLE0 + 1200 + 840             # đầu khung kế tiếp của làn này
@@ -634,9 +634,9 @@ def test_main_waits_for_the_claim_before_saving_to_kv():
 
 # --- 502 khi hỏi biên nhận: hỏng thật (faucet nói transfer_failed) hay chưa rõ (SDK chính thức phân biệt, 23/12) ---
 
-def _poll_once(rec, answer, now=NOW, sent=None, post=(), logs=None):
+def _poll_once(rec, answer, now=NOW, sent=None, post=(), logs=None, **kw):
     return fac.run_step(rec, KEY, ADDR, now, _get(ACHAIN), _post(list(post), [] if sent is None else sent),
-                        http_get_receipt=_rcpt([answer], []), log=(logs if logs is not None else []).append)
+                        http_get_receipt=_rcpt([answer], []), log=(logs if logs is not None else []).append, **kw)
 
 
 def test_502_without_a_reason_keeps_the_receipt_and_the_nonce():
@@ -644,8 +644,9 @@ def test_502_without_a_reason_keeps_the_receipt_and_the_nonce():
         logs, nonce = [], str(int(NOW * 1000) - 60000)
         rec, out, alert = _poll_once({"nonce": nonce, "receipt": "rcpt-SECRET"}, (502, data, None), logs=logs)
         assert out == "async-poll-retry:502" and alert is None
-        assert rec["receipt"] == "rcpt-SECRET" and rec["nonce"] == nonce and rec["next_ts"] == int(NOW) + 300
-        assert any("chưa rõ (502" in m for m in logs)
+        assert rec["receipt"] == "rcpt-SECRET" and rec["nonce"] == nonce
+        named = bool((data or {}).get("reason"))                              # faucet nói lý do khác: đường cũ, hẹn 300 giây
+        assert rec["next_ts"] == int(NOW) + (300 if named else fac.ASYNC_POLL_MIN) and any("502" in m for m in logs)
 
 
 def test_transfer_failed_is_final_wherever_the_faucet_puts_it():
@@ -660,12 +661,54 @@ def test_transfer_failed_is_final_wherever_the_faucet_puts_it():
 
 def test_unclear_receipt_is_dropped_after_a_limit_and_the_same_nonce_is_resent():
     nonce, sent = str(int(NOW * 1000) - 60000), []
-    rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None))
-    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX - 1, sent=sent)
-    assert out == "async-poll-retry:502" and sent == []
+    rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (503, None, None))
+    rec, out, _ = _poll_once(rec, (503, None, None), now=NOW + fac.UNCLEAR_MAX - 1, sent=sent)
+    assert out == "async-poll-retry:503" and sent == []
     ok = (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)
-    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX + 299, sent=sent, post=[ok])
+    rec, out, _ = _poll_once(rec, (503, None, None), now=NOW + fac.UNCLEAR_MAX + 299, sent=sent, post=[ok])
     assert out == "claimed" and sent[0][1]["nonce"] == nonce and "receipt" not in rec and "unclear_ts" not in rec
+
+
+def test_a_repeated_502_signs_a_new_nonce_once_the_wallet_shows_no_grant():
+    nonce, sent, logs = str(int(NOW * 1000) - 60000), [], []
+    acc = (202, {"status": "pending", "receipt": "new"}, None)
+    rec, out, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None), sent=sent, grants_fn=lambda a: [])
+    assert out == "async-poll-retry:502" and sent == [] and rec["nonce"] == nonce
+    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + 300, sent=sent, post=[acc], logs=logs, grants_fn=lambda a: [])
+    assert out == "async-accepted" and len(sent) == 1 and int(sent[0][1]["nonce"]) > int(nonce)
+    assert rec["receipt"] == "new" and "unclear_ts" not in rec and any("ký nonce mới" in m for m in logs)
+
+
+def test_a_repeated_502_with_the_money_in_the_wallet_is_not_claimed_again():
+    nonce, sent = str(int(NOW * 1000) - 60000), []
+    rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None), grants_fn=lambda a: [])
+    rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + 300, sent=sent, grants_fn=lambda a: [_batch(NOW + 90)])
+    assert out == "claimed-onchain" and sent == [] and rec["nonce"] is None and "receipt" not in rec
+
+
+def test_a_repeated_502_waits_longer_while_the_wallet_cannot_be_read():
+    def boom(a):
+        raise RuntimeError("explorer down")
+    for bad in (boom, lambda a: None, None):
+        nonce, sent = str(int(NOW * 1000) - 60000), []
+        rec, _, _ = _poll_once({"nonce": nonce, "receipt": "r"}, (502, None, None), grants_fn=bad)
+        rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX - 1, sent=sent, grants_fn=bad)
+        assert out == "async-poll-retry:502" and sent == [] and rec["nonce"] == nonce
+        ok = (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)
+        rec, out, _ = _poll_once(rec, (502, None, None), now=NOW + fac.UNCLEAR_MAX + 299, sent=sent, post=[ok], grants_fn=bad)
+        assert out == "claimed" and int(sent[0][1]["nonce"]) > int(nonce)
+
+
+def test_a_repeated_502_respects_the_window_and_the_spend_check():
+    w, t0 = fac.claim_window("11-1"), 1_797_984_000 + 58 * 60               # phút 18; lượt sau ở phút 3 = khung máy nhà
+    st = {"nonce": str((t0 - 60) * 1000), "receipt": "r"}
+    rec, _, _ = _poll_once(st, (502, None, None), now=t0, grants_fn=lambda a: [], window=w)
+    sent = []
+    rec2, out, _ = _poll_once(rec, (502, None, None), now=t0 + 300, sent=sent, grants_fn=lambda a: [], window=w)
+    assert out == "window-wait" and sent == [] and rec2["nonce"] is None and "receipt" not in rec2
+    old = [_batch(t0 - 3600)]                                                # máy nhà nhận 1 giờ trước, chưa chi đủ
+    rec3, out, _ = _poll_once(rec, (502, None, None), now=t0 + 300, sent=sent, grants_fn=lambda a: old, spend_fn=lambda a, t: 0.1)
+    assert out == "wait-spend:0.100" and sent == [] and rec3["nonce"] is None
 
 
 def test_a_clear_answer_restarts_the_unclear_clock():
@@ -701,7 +744,7 @@ def _busy(wait_body=None, header=None, queue="busy"):
 
 
 def test_busy_pause_is_never_shorter_than_the_faucet_asks():
-    assert [fac.busy_pause(w)[0] for w in (None, 0, 1, 20, 21, 36, 60, 90)] == [60, 60, 60, 60, 60, 60, 60, 90]
+    assert [fac.busy_pause(w)[0] for w in (None, 0, 1, 20, 21, 36, 60, 90)] == [20, 20, 20, 20, 20, 20, 20, 90]
     assert "hẹn 1s" in fac.busy_pause(1)[1] and "không hẹn" in fac.busy_pause(None)[1]
 
 
@@ -712,8 +755,8 @@ def test_burst_waits_what_the_faucet_asks(monkeypatch):
            (503, {"reason": "indexer_unavailable", "retryAfterSeconds": 40}, None),
            (200, {"success": True, "amount": 10, "txHash": "0x1"}, None)]
     _, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post(ans, sent), sleep=slept.append, log=logs.append)
-    assert out == "claimed" and slept == [60, 60, 60, 60, 75, 60] and len(sent) == 7
-    assert "chờ 60s (faucet hẹn 28s)" in logs[0] and "không hẹn" in logs[3]
+    assert out == "claimed" and slept == [20, 20, 20, 20, 75, 20] and len(sent) == 7
+    assert "chờ 20s (faucet hẹn 28s)" in logs[0] and "không hẹn" in logs[3]
 
 
 def test_long_wait_ends_the_burst_and_is_honoured_next_time(monkeypatch):
@@ -721,7 +764,7 @@ def test_long_wait_ends_the_burst_and_is_honoured_next_time(monkeypatch):
     slept, sent = [], []
     rec, _, _ = fac.run_step({}, KEY, ADDR, NOW, _get(), _post([_busy(30), _busy(3000)], sent),
                              sleep=slept.append, log=lambda m: None)
-    assert slept == [60] and len(sent) == 2 and rec["next_ts"] == int(NOW) + 3060
+    assert slept == [20] and len(sent) == 2 and rec["next_ts"] == int(NOW) + 3020
     w, t0 = fac.claim_window("14-4"), 1_797_984_000 + 14 * 60                # 14 phút sau đầu chu kỳ: khung còn 10 phút
     slept, sent = [], []
     rec, _, _ = fac.run_step({}, KEY, ADDR, t0, _get(), _post([_busy(240)] * 15, sent), window=w,
@@ -765,8 +808,8 @@ def test_burst_waits_for_the_queue_to_open_before_every_send(monkeypatch):
     rec, out, _ = fac.run_step({}, KEY, ADDR, NOW, _get_seq([op, shut, shut, op, shut, _lim(held=True), op]),
                                _post([_busy(31), (200, {"success": True, "txHash": "0x1", "amount": "10"}, None)], sent),
                                sleep=slept.append, log=logs.append)
-    assert out == "claimed" and len(sent) == 2 and slept == [10, 10, 60, 10, 10]
-    assert sent[0][1]["nonce"] == sent[1][1]["nonce"] and "[1/20]" in "".join(logs)   # lần hỏi không tính là lần gửi
+    assert out == "claimed" and len(sent) == 2 and slept == [10, 10, 20, 10, 10]
+    assert sent[0][1]["nonce"] == sent[1][1]["nonce"] and "[1/15]" in "".join(logs)   # lần hỏi không tính là lần gửi
     assert sum("đang đóng" in m for m in logs) == 3 and sum("mở lại" in m for m in logs) == 2
 
 

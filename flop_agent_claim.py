@@ -43,16 +43,15 @@ REFUSE_MIN = 6 * 3600              # bị từ chối không kèm giờ chờ ->
 # `queue: "busy"` (edge/proxy đầy, chưa tới faucet) -> giữ nonce, chờ Retry-After, gửi lại đúng yêu cầu. Fork huongswt 07/12: 129 lượt liền gửi
 # lại cùng nonce khi bận. Faucet không báo giờ chờ -> BUSY_RETRY.
 BUSY_RETRY = 300
-# ĐỢT GỬI KHI BẬN (FLOP_FAUCET_BUSY_TRIES > 1): gửi lại trong cùng lượt. Chủ ví chọn 25/12: 60 giây gửi một
-# lần (trước đó đúng số giây faucet hẹn, thường 21–36); faucet hẹn lâu hơn 60 thì chờ đủ giờ hẹn. Tối đa 20 lần, đợt kế 20 phút
-# tính từ đầu đợt; khung 10 phút chứa 9–10 lần. Luật chính thức (flop.network/llms.txt): "wait
-# `Retry-After` and repeat the same signed request" -> không gửi sớm hơn giờ hẹn.
+# ĐỢT GỬI KHI BẬN (FLOP_FAUCET_BUSY_TRIES > 1): gửi lại trong cùng lượt. Chủ ví chọn 25/12 tối (như 14–22/12): tối đa 15 lần,
+# cách nhau 20 giây (~5 phút), đợt kế 20 phút tính từ đầu đợt, hai làn so le theo khung giờ. Faucet thường hẹn 21–36 giây, nên nhịp này
+# sớm hơn giờ hẹn vài giây (llms.txt: "wait `Retry-After`"); hẹn trên BUSY_HONOR_OVER giây là lời nhắc khác thường -> chờ đủ giờ hẹn.
 # SÁT NGƯỠNG CHẶN: máy nhà 02–03/12 bị Cloudflare chặn 1 giờ khi 22 POST / ~18 phút và 32 POST / ~15 phút. KHÔNG tăng thêm;
 # bị 429 lại thì quay về 15 lần x 30 giây.
-BUSY_TRIES_MAX = 20
-# Nghỉ giữa hai lần gửi: khi faucet không hẹn giờ, và cũng là mức tối thiểu khi hẹn ngắn hơn (01/12 faucet hẹn 1 giây, làm theo
-# thì lần thứ 4 bị Cloudflare chặn).
-BUSY_PAUSE_SEC = 60
+BUSY_TRIES_MAX = 15
+# Nghỉ giữa hai lần gửi, cũng là mức tối thiểu (01/12 faucet hẹn 1 giây, làm theo thì lần thứ 4 bị Cloudflare chặn).
+BUSY_PAUSE_SEC = 20
+BUSY_HONOR_OVER = 60
 BUSY_BURST_WAIT = 1200
 # Từ chối không kèm giờ chờ, theo lý do (mặc định REFUSE_MIN): `transfer_failed` "is final and unpaid: sign a higher
 # nonce" -> 15 phút; `agent_spend_missing` (lần nhận trước chưa chi cho miner) -> 2 giờ: agent thường chi ngay sau khi
@@ -90,6 +89,10 @@ ASYNC_DONE = ("included", "finalized")
 # rồi bỏ biên nhận và gửi lại CÙNG nonce (faucet hứa cùng nonce không trả hai lần).
 FINAL_FAILURES = ("transfer_failed", "transfer_preparation_failed")
 UNCLEAR_MAX = 900
+# RIÊNG 502 KHÔNG KÈM LÝ DO (25/12, như máy nhà từ #443/#444): Cloudflare thay nội dung 502 của faucet nên mất chữ `transfer_failed`; llms.txt:
+# ở đường này 502 = hỏng, "sign a higher nonce". Chữ ký cũ gửi lại được nhận 5 lần (24-25/12), hỏng cả 5. Nên: hỏi lại ở lượt sau, cách
+# ít nhất RENEW_AFTER giây; vẫn 502 thì bỏ nonce cũ, đợt kế ký nonce mới. Ví phải đọc được và chưa có tiền về; không đọc được thì đợi tới UNCLEAR_MAX.
+RENEW_AFTER = 60
 ASYNC_POLL_MIN = 60                # hẹn lượt hỏi kế tiếp tối thiểu (agent chạy ~5 phút một lượt)
 _TRANSFERS = {"transfer", "transferkeepalive", "transferallowdeath"}
 _BATCHES = {"batch", "batchall", "forcebatch"}
@@ -146,7 +149,7 @@ def busy_pause(wait) -> tuple:
     """Nghỉ bao lâu trước lần gửi kế -> (giây, ghi chú cho log). `wait` = số giây faucet hẹn (None = không hẹn)."""
     if wait is None:
         return BUSY_PAUSE_SEC, "faucet không hẹn"
-    return max(int(wait), BUSY_PAUSE_SEC), f"faucet hẹn {int(wait)}s"
+    return (int(wait) if wait > BUSY_HONOR_OVER else BUSY_PAUSE_SEC), f"faucet hẹn {int(wait)}s"
 
 
 # CANH LÚC FAUCET MỞ (chủ ví 23/12): trang faucet chỉ hiện "Open for agent claims" khi hàng đợi đang nhận, đã đọc được khối
@@ -418,6 +421,7 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
     # Yêu cầu trước CHƯA có kết quả cuối (5xx/mạng, nonce còn giữ): faucet có thể đã chuyển tiền dù trả lỗi.
     # Kiểm on-chain: có khoản người khác chuyển vào ví từ lúc tạo nonce (nonce = mili giây lúc tạo) -> coi là đã nhận.
     pend = str(rec.get("nonce") or "")
+    wallet_read = False                                # đã đọc được giao dịch của ví trong lượt này (chưa thấy tiền về)
     if pend:
         try:
             born = int(pend) // 1000
@@ -426,7 +430,9 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
         if grants_fn is not None and born is not None:
             known = {c.get("tx") for c in rec.get("claims") or [] if isinstance(c, dict)}
             try:
-                gs = incoming_grants(grants_fn(address), address)
+                txs = grants_fn(address)
+                gs = incoming_grants(txs, address)
+                wallet_read = isinstance(txs, list)
             except Exception:
                 gs = []
             hit = sorted((g for g in gs if g["ts"] >= born - 120 and g["tx"] and g["tx"] not in known
@@ -515,6 +521,20 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
         if st in (401, 403, 404, 410):
             rec.pop("receipt", None)               # biên nhận hết hiệu lực -> gửi lại CÙNG nonce bên dưới
             rec.pop("unclear_ts", None)
+        elif st == 502 and not status:
+            first = _num(rec.get("unclear_ts"))
+            waited = now - first if first is not None and first <= now else 0
+            if waited < RENEW_AFTER or not (wallet_read or waited >= UNCLEAR_MAX):
+                receipt_unclear(rec, now)          # nhớ lần 502 đầu
+                log(f"[claim] hỏi biên nhận gặp 502 ({note}) — giữ biên nhận, lượt sau hỏi lại")
+                return done("async-poll-retry:502", retry=ASYNC_POLL_MIN)
+            rec["nonce"] = None                    # coi là chuyển tiền hỏng -> ký nonce MỚI (cao hơn) bên dưới
+            rec.pop("receipt", None)
+            rec.pop("unclear_ts", None)
+            log(f"[claim] biên nhận vẫn 502 sau {int(waited)}s ({note}) — coi là chuyển tiền hỏng, ký nonce mới")
+            short = spend_short(rec, address, now, grants_fn, spend_fn) if spend_fn is not None else None
+            if short is not None:                  # làn kia vừa nhận và chưa chi đủ: chưa xin
+                return done(f"wait-spend:{short:.3f}", retry=SPEND_RETRY)
         elif receipt_unclear(rec, now):
             rec.pop("receipt", None)               # hỏi mãi không rõ -> gửi lại CÙNG nonce bên dưới
             rec.pop("unclear_ts", None)
