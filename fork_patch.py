@@ -339,6 +339,12 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4):
 def _fork_offer_wrap(_orig):
     def run_step(state, *a, **kw):
         fn, old = kw.get("offers_fn"), {}
+        try:                                     # 25/12: bo offer da bi dung / miner het cho (doc chain) truoc khi mo
+            import fork_chain_check as _cc
+            if fn is not None and not getattr(fn, "_fork_chain", False):
+                fn = kw["offers_fn"] = _cc.wrap(fn)
+        except Exception as e:
+            print(f"::notice title=fork chain::loi {type(e).__name__} — mo khong kiem chain")
         try:
             cap = Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0")
             clock, dl, now = kw.get("clock") or time.time, kw.get("deadline"), int(kw.get("now") or time.time())
