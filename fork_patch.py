@@ -418,10 +418,6 @@ def _fork_gate_wrap(_orig):
 
 run_step = _fork_gate_wrap(run_step)
 
-
-# 23/12: ban chinh (#425/#426) cho 30 s hoac dung so giay faucet hen; chu vi chot 22/12: 15 lan, cach nhau 20 s.
-def busy_pause(wait):
-    return 20, "nhip chu vi 20s"
 '''
 _c = open("flop_agent_claim.py", encoding="utf-8").read()
 if "def run_step(rec, wallet_priv, address" in _c and "_fork_gate_wrap" not in _c:
