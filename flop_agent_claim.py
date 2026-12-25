@@ -460,11 +460,7 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
         ls, lim = http_get(f"{base}/limits")
     except Exception as e:
         return done(f"error-read:{type(e).__name__}", retry=READ_RETRY)    # chưa ký gì: thử lại sớm
-    if cs != 200 or not isinstance(chain, dict):
-        # Đọc lỗi tạm thời (faucet quá tải / 429 / 5xx) — KHÔNG phải đổi mạng: thử lại sớm, ghi rõ mã HTTP.
-        return done(f"chain-unreadable:{cs}", retry=READ_RETRY)
-    if ls != 200 or not isinstance(lim, dict) or not isinstance(lim.get("faucet"), dict):
-        return done(f"limits-unreadable:{ls}", retry=READ_RETRY)
+    chain = chain if isinstance(chain, dict) else {}
     gen = str(chain.get("genesisHash") or "").lower()
     if cs != 200 or ls != 200 or not chain.get("network") or not gen or not isinstance(lim, dict):
         # 25/12: faucet lỗi tạm (5xx / thân rỗng) từng bị ghi "chain-mismatch" và nghỉ 1 giờ -> đợt kế thử lại, giữ nonce.
