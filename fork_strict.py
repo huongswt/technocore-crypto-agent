@@ -8,6 +8,7 @@ Chi dung mot miner khi DU ca 4 dieu kien:
 Xep hang theo ti le (1). Dung o fork_pick_miners.py (moi luot) va trong blocked() cua flop_direct.py (fork_patch,
 "kiem miner truoc moi phien"). Khong doc duoc explorer -> KHONG dung miner (khong doan).
 """
+import json
 import os
 import time
 
@@ -189,10 +190,42 @@ def reason(miner, get=None):
 
 # 25/12: 21:59-23:28 bot mo 5 lan vao CUNG miner 5HbcKhSi, 4 lenh hong tren chain ("miner capacity full"), moi lenh mat ~1.32
 # FLOP phi + tip (5.3 FLOP). Loi rieng chi nghi miner do ~15 phut, ma vong cho offer lai dua dung no len dau. Lenh hong khong
-# tao kenh nen failed_for_us (doc compute-channels) khong thay -> doc giao dich cua vi. Khong doc duoc -> cho qua nhu cu.
+# tao kenh nen failed_for_us (doc compute-channels) khong thay -> doc giao dich cua vi. Khong doc duoc -> dung so da luu.
+# 25/12 07:55: FLOPScan loi dung luc chon -> so trong, bot mo lan nua vao miner dang nghi, mat them 1.32 FLOP -> luu cac lenh
+# hong ra tep (cache GitHub giu qua cac luot); so moi doc duoc thi gop vao.
 WALLET = os.environ.get("FORK_WALLET") or "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva"
 OPEN_FAIL_H = (2, 6, 24)     # so gio nghi sau 1 / 2 / >= 3 lenh mo hong trong 24 gio, tinh tu lenh hong gan nhat
 _own = {"at": 0.0, "v": {}}
+FAILS_FILE = os.environ.get("FORK_OPEN_FAILS_FILE") or "fork_open_fails.json"
+
+
+def _saved_fails():
+    """[[miner, ms], ...] cac lenh mo hong da luu; tep thieu / hong -> []."""
+    try:
+        with open(FAILS_FILE, encoding="utf-8") as f:
+            return [[str(m), float(t)] for m, t in json.load(f)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _merge_fails(txs, now_ms):
+    """Gop lenh hong trong `txs` voi so da luu (24 gio gan nhat), ghi lai tep; tra ve danh sach giao dich hong."""
+    seen = {(m, t) for m, t in _saved_fails()}
+    for t in txs or []:
+        try:
+            if t["section"] == "computeChannel" and str(t["method"]).startswith("openChannel") and t["success"] is False:
+                seen.add((str(t["params"][0]["miner"]), float(t["timestamp"])))
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+    keep = sorted(x for x in seen if now_ms - x[1] <= 24 * 36e5)
+    if txs is not None:
+        try:
+            with open(FAILS_FILE, "w", encoding="utf-8") as f:
+                json.dump(keep, f)
+        except OSError:
+            pass
+    return [{"section": "computeChannel", "method": "openChannel", "success": False, "timestamp": t, "params": [{"miner": m}]}
+            for m, t in keep]
 
 
 def open_fails(txs, now_ms):
@@ -216,7 +249,7 @@ def open_fails(txs, now_ms):
 
 
 def own_open_fails(req=None, now=None):
-    """open_fails() tu 50 giao dich gan nhat cua vi; cache CACHE_SEC giay, FLOPScan loi -> giu ket qua doc truoc do."""
+    """open_fails() tu 50 giao dich gan nhat cua vi; cache CACHE_SEC giay, FLOPScan loi -> dung so da luu."""
     now = time.time() if now is None else now
     if _own["at"] and now - _own["at"] <= CACHE_SEC:
         return _own["v"]
@@ -226,12 +259,14 @@ def own_open_fails(req=None, now=None):
             j = r.json() if r.ok else None
             rows = j.get("data") if isinstance(j, dict) else j
             if isinstance(rows, list):
-                _own["v"] = open_fails(rows, now * 1000)
+                _own["v"] = open_fails(_merge_fails(rows, now * 1000), now * 1000)
                 break
         except (requests.RequestException, ValueError):
             pass
         if req is None and i < 3:
             time.sleep(2)
+    else:
+        _own["v"] = {**_own["v"], **open_fails(_merge_fails(None, now * 1000), now * 1000)}
     _own["at"] = now
     return _own["v"]
 

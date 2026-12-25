@@ -100,6 +100,15 @@ jobs:
           restore-keys: |
             technocore-state-
 
+      # Fork 25/12: nho cac lenh mo kenh hong qua cac luot (FLOPScan loi van biet miner nao dang phai nghi).
+      - name: Fork - restore failed opens
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0 (pinned, Node 24)
+        with:
+          path: fork_open_fails.json
+          key: fork-open-fails-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fork-open-fails-
+
       # Danh sách miner TỰ ĐỘNG (workflow miner-autolist, mỗi ngày). Chỉ dùng khi FLOP_DIRECT_AUTO_MINERS=on; thiếu cache
       # -> agent chạy với FLOP_DIRECT_MINERS như cũ.
       - name: Restore miner autolist
@@ -705,6 +714,14 @@ jobs:
           curl -s -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${MSG}" >/dev/null || true
+
+      - name: Fork - save failed opens
+        if: always() && hashFiles('fork_open_fails.json') != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0 (pinned, Node 24)
+        with:
+          path: fork_open_fails.json
+          key: fork-open-fails-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Lưu lại state cho lần chạy kế tiếp (key duy nhất theo run_id -> luôn ghi mới)
       - name: Save agent state
