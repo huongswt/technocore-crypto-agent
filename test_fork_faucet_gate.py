@@ -121,7 +121,9 @@ def test_workflow_wires_hold():
     import pathlib
     y = pathlib.Path(".github/workflows/agent_cron.yml").read_text(encoding="utf-8")
     assert "python fork_faucet_gate.py" in y
-    assert "env.FORK_FAUCET_HOLD == '1' && 'off' || vars.FLOP_FAUCET_ENABLED" in y
+    # 25/12 chu vi: chi may nha xin faucet -> GitHub tat ca hai duong xin, tru khi FORK_GITHUB_FAUCET=on
+    assert "(env.FORK_FAUCET_HOLD == '1' || vars.FORK_GITHUB_FAUCET != 'on') && 'off' || vars.FLOP_FAUCET_ENABLED" in y
+    assert "FLOP_FAUCET_AGENT_CLAIM: ${{ vars.FORK_GITHUB_FAUCET || 'off' }}" in y
     assert y.index("fork_faucet_gate.py") < y.index("- name: Run signed agent")
 
 

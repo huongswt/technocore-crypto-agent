@@ -175,6 +175,7 @@ jobs:
           FORK_RICH_FLOP: ${{ vars.FORK_RICH_FLOP || '6.9' }}  # chu vi 24/12: vi > 6.9 FLOP (truoc: 7.5) -> tran phi 100x
         run: python fork_fee_mode.py
       - name: Fork - faucet cap gate
+        if: vars.FORK_GITHUB_FAUCET == 'on'
         continue-on-error: true
         # Fork 14/12: chi xin khi han muc 1000/24h con du cho khoan 2 x da chi (khong de bi cap 10 FLOP va mat moc da chi).
         run: python fork_faucet_gate.py
@@ -621,7 +622,7 @@ jobs:
           # Mặc định 20 (code), kẹp 0..50. MODEL_HASH nhận NHIỀU hash (CSV/'|') để xoay vòng.
           FLOP_SESSION_JITTER_PCT: ${{ vars.FLOP_SESSION_JITTER_PCT }}
           # Faucet (xin test token để CÓ số dư mà chi). FLOP_FAUCET_ENABLED=on + URL khi mở.
-          FLOP_FAUCET_ENABLED: ${{ env.FORK_FAUCET_HOLD == '1' && 'off' || vars.FLOP_FAUCET_ENABLED }}
+          FLOP_FAUCET_ENABLED: ${{ (env.FORK_FAUCET_HOLD == '1' || vars.FORK_GITHUB_FAUCET != 'on') && 'off' || vars.FLOP_FAUCET_ENABLED }}
           FLOP_FAUCET_URL: ${{ vars.FLOP_FAUCET_URL }}
           # Định dạng thật faucet.flop.network: địa chỉ SS58 nhận + mức (quick|linked) + provider.
           FLOP_FAUCET_ADDRESS: ${{ vars.FLOP_FAUCET_ADDRESS }}
@@ -638,7 +639,8 @@ jobs:
           FLOP_FAUCET_WAIT_MAX_SEC: ${{ vars.FLOP_FAUCET_WAIT_MAX_SEC }}
           FLOP_FAUCET_JITTER_MIN: ${{ vars.FLOP_FAUCET_JITTER_MIN }}
           # Faucet TESTNET làn agent (POST /v1/testnet/agent-claims, ký bằng khoá ví): on -> 10 FLOP/ngày.
-          FLOP_FAUCET_AGENT_CLAIM: ${{ vars.FLOP_FAUCET_AGENT_CLAIM }}
+          # Fork 25/12 chu vi: chi may nha xin faucet, TAT tren GitHub (hai ben gui cung luc de nonce nhau). Bat lai: Variable FORK_GITHUB_FAUCET=on.
+          FLOP_FAUCET_AGENT_CLAIM: ${{ vars.FORK_GITHUB_FAUCET || 'off' }}
           FLOP_FAUCET_TESTNET_URL: ${{ vars.FLOP_FAUCET_TESTNET_URL }}
           FLOP_FAUCET_TESTNET_GENESIS: ${{ vars.FLOP_FAUCET_TESTNET_GENESIS }}
           # Faucet bận: số lần gửi trong một lượt (trống = 1). Chủ ví 25/12: 60 giây một lần, khung 10 phút chứa 9-10 lần.
