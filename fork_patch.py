@@ -424,6 +424,10 @@ def _fork_gate_wrap(_orig):
 
 run_step = _fork_gate_wrap(run_step)
 
+# 25/12 chu vi: 503 thi cho DUNG so giay faucet hen (22-36) roi gui lai cung nonce, khong theo nhip 20 s cua ban chinh #447.
+def busy_pause(wait):
+    if wait is None: return 30, "faucet khong hen"
+    return max(20, int(wait)), f"faucet hen {int(wait)}s"
 '''
 _c = open("flop_agent_claim.py", encoding="utf-8").read()
 if "def run_step(rec, wallet_priv, address" in _c and "_fork_gate_wrap" not in _c:

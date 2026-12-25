@@ -269,14 +269,14 @@ def test_read_state_falls_back_to_chain(monkeypatch):
     assert g.read_state(5000) == ([(1000, 10.0)], 1.15)
 
 
-def test_owner_cadence_one_send_a_minute(monkeypatch):
-    """Chu vi 25/12: 60 giay xin mot lan (nhu ban chinh #437); faucet hen lau hon thi cho du. Ban va khong doi nhip nay."""
+def test_owner_cadence_follows_the_faucets_wait(monkeypatch):
+    """Chu vi 25/12 chieu: cho dung so giay faucet hen roi gui lai (ban chinh #447 la 20 giay)."""
     import types
     src = open("fork_patch.py", encoding="utf-8").read()
     cg = src.split("_CG = r'''", 1)[1].split("'''", 1)[0]
     m = types.ModuleType("fac_patched")
     exec(compile(open("flop_agent_claim.py", encoding="utf-8").read() + cg, "fac_patched", "exec"), m.__dict__)
-    assert [m.busy_pause(w)[0] for w in (None, 1, 28, 90)] == [60, 60, 60, 90]
+    assert [m.busy_pause(w)[0] for w in (None, 1, 28, 90)] == [30, 20, 28, 90]
     body = open("flop_agent_claim.py", encoding="utf-8").read()
     assert "pause, why = busy_pause(wait)" in body and "nap(pause)" in body      # ban goc van dung ham nay
 
