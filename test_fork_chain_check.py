@@ -23,12 +23,19 @@ def fresh():
     c._head.update(at=0.0, n=0)
 
 
-def chain(used=(), reserved="0x00"):
+def u64(n):
+    return "0x" + n.to_bytes(8, "little").hex() if n else None
+
+
+def chain(used=(), reserved="0x00", cap=0, rate=0):
+    extra = {"0x" + c.twox("HwCalibration").hex() + c.CAP + c._b128(c._pub(M)).hex(): u64(cap),
+             c.key("MinerCapacityReservationRate", c._pub(M)): u64(rate)}
+
     def call(m, p):
         if m == "chain_getHeader":
             return {"number": "0x64"}
         u = {c.key("UsedOfferNonces", c._pub(M), n.to_bytes(8, "little")) for n in used}
-        return [{"changes": [[k, "0x01" if k in u else reserved if k == c.key("MinerCapacityReservations", c._pub(M)) else None] for k in p[0]]}]
+        return [{"changes": [[k, "0x01" if k in u else reserved if k == c.key("MinerCapacityReservations", c._pub(M)) else extra.get(k)] for k in p[0]]}]
     return call
 
 
@@ -47,6 +54,12 @@ def test_used_offer_is_dropped():
 @pytest.mark.parametrize("live,dead,ok", [(0, 0, True), (30, 0, True), (31, 0, False), (32, 0, False), (20, 12, True)])
 def test_full_miner_is_dropped_and_expired_rows_do_not_count(live, dead, ok):
     assert bool(c.usable(M, [row(1)], chain(reserved=res(live, dead)))) is ok
+
+
+@pytest.mark.parametrize("cap,live,ok", [(144, 14, True), (144, 15, False), (180, 18, True), (180, 20, False), (289, 30, True)])
+def test_slots_come_from_the_miners_own_capacity(cap, live, ok):
+    # 26/12: 5HbcKhSi chi co 20 cho (238704 / 11935), kin 20/20 ma ban cu tuong con 12 -> mat 1,32 FLOP phi. Muc giu = 9 trong res().
+    assert bool(c.usable(M, [row(1)], chain(reserved=res(live, 3), cap=cap, rate=9))) is ok
 
 
 def test_no_answer_or_new_layout_keeps_the_old_behaviour():

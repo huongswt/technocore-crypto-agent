@@ -16,7 +16,8 @@ import requests
 RPCS = [u for u in [os.environ.get("FLOP_DIRECT_RPC_URL", "").strip()] if u.startswith("http")] + [
     "https://testnet.flop.network/", "https://flop-testnet-rpc.publicnode.com/"]
 MIN_FREE = int(os.environ.get("FLOP_DIRECT_SLOTS_MIN_FREE") or 2)   # chu vi 23/12: can >= 2 cho trong
-SLOTS = 32          # so kenh cung luc cua mot miner (do 25/12: suc chua = 32 x muc giu cho moi kenh o 14/14 miner)
+SLOTS = 32          # chi dung khi khong doc duoc suc chua that. 26/12: mo hong o miner 20 cho; nhieu miner uu tien chi co 16 cho
+CAP = "5bb3ebca2f8052bb57cc401c9814665f"   # muc HwCalibration giu suc chua G_n/s hien tai (u64 dau; do 26/12: khop 28/28 miner)
 ROW = 44            # mot dong giu cho: channel id (32) + G_n/s (u64) + khoi het han (u32)
 _P = (11400714785074694791, 14029467366897019727, 1609587929392839161, 9650029242287828579, 2870177450012600261)
 _K = 2 ** 64 - 1
@@ -110,6 +111,19 @@ def used_slots(raw, block):
     return sum(int.from_bytes(b[o + i * ROW + 40:o + (i + 1) * ROW], "little") >= block for i in range(n))
 
 
+def free_slots(cap, rate, raw, block):
+    """(cho con trong, tong cho). Chain cho mo khi tong muc dang giu + muc cua kenh moi con vua suc chua."""
+    n, u64 = used_slots(raw, block), lambda h: int.from_bytes(bytes.fromhex(h[2:])[:8], "little") if h else 0
+    c, r = u64(cap), u64(rate)
+    if not c or not r:
+        return SLOTS - n, SLOTS
+    b = bytes.fromhex(raw[2:]) if raw else b""
+    o = len(b) % ROW
+    held = sum(int.from_bytes(b[i + 32:i + 40], "little") for i in range(o, len(b), ROW)
+               if int.from_bytes(b[i + 40:i + ROW], "little") >= block)
+    return (c - held) // r, c // r
+
+
 def usable(miner, rows, call=rpc, log=print):
     """`rows` tru cac offer da bi dung; [] neu miner con < MIN_FREE cho. Khong doc duoc -> tra nguyen `rows`."""
     try:
@@ -118,10 +132,11 @@ def usable(miner, rows, call=rpc, log=print):
         pub = _pub(miner)
         ks = [key("UsedOfferNonces", pub, int(r["offer"]["nonce"]).to_bytes(8, "little")) for r in rows]
         kr = key("MinerCapacityReservations", pub)
-        got = dict((call("state_queryStorageAt", [ks + [kr]]) or [])[0]["changes"])
-        n = used_slots(got[kr], head(call))
-        if SLOTS - n < MIN_FREE:
-            log(f"::notice title=fork chain::bo miner {miner[:8]}: chi con {max(0, SLOTS - n)}/{SLOTS} cho tren chain")
+        kc, kg = "0x" + twox("HwCalibration").hex() + CAP + _b128(pub).hex(), key("MinerCapacityReservationRate", pub)
+        got = dict((call("state_queryStorageAt", [ks + [kr, kc, kg]]) or [])[0]["changes"])
+        free, total = free_slots(got.get(kc), got.get(kg), got[kr], head(call))
+        if free < MIN_FREE:
+            log(f"::notice title=fork chain::bo miner {miner[:8]}: chi con {max(0, free)}/{total} cho tren chain")
             return []
         out = [r for r, k in zip(rows, ks) if not got[k]]
         if len(out) < len(rows):
