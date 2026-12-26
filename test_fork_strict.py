@@ -163,3 +163,26 @@ def test_cli_invalid_input_on_fallback_rpc_retries_official(tmp_path, monkeypatc
     run = fd._fork_two_rpc(once)
     rc, so, _ = run(["docker", "run", "img", "--network", "testnet", "keys", "import"])
     assert rc == 0 and calls == [fd.FORK_WSS[1], fd.FORK_WSS[0]]
+
+
+# 26/12: kenh LOCKED qua han = het han (5CXqB68v: ~89% theo cach cu, that ~50%).
+def test_overdue_locked_counts_as_expired():
+    rows = good(50) + [ch("LOCKED", age_min=40 + i) for i in range(20)]
+    rate, why = fs.judge(rows, NOW)
+    assert rate is None and "PAID" in why
+    assert all(r["status"] != "timedout" for r in rows)          # khong sua danh sach goc
+
+
+def test_running_or_settling_locked_is_ignored():
+    rows = good(50) + [ch("LOCKED", age_min=20)] * 20 + [ch("LOCKED", age_min=60, status="settling")] * 20
+    assert fs.judge(rows, NOW)[0] == 1.0
+
+
+def test_overdue_limit_follows_the_miners_longest_paid_channel():
+    slow = good(50) + [ch("PAID", age_min=200, settled_min=140)]  # miner nay tung PAID sau 60 phut -> han 65 phut
+    late = lambda rows: sum(r["status"] == "timedout" for r in fs.expire_overdue(rows, NOW))
+    assert late(slow + [ch("LOCKED", age_min=60)]) == 0
+    assert late(slow + [ch("LOCKED", age_min=66)]) == 1
+    odd = good(50) + [ch("PAID", age_min=400, settled_min=100)]   # mot kenh la 300 phut -> van kep o 75 phut
+    assert late(odd + [ch("LOCKED", age_min=76)]) == 1
+    assert late([ch("LOCKED", age_min=60)]) == 0                  # chua co kenh PAID -> dung muc cao nhat

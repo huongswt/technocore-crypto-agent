@@ -47,13 +47,28 @@ def _ms(r, k):
         return 0
 
 
+# 26/12: kenh da qua han ma chua ai hoan coc van la LOCKED, truoc day khong duoc dem -> miner 5CXqB68v nhin nhu 89% PAID nhung
+# that chi ~50% (22/49 kenh treo), vi ket 2 kenh o do. Kenh LOCKED cu hon thoi gian PAID lau nhat cua chinh miner + 5 phut
+# (kep trong 35-75 phut) = het han, tinh nhu REFUNDED.
+LATE_MIN, LATE_MAX = 35 * 60_000, 75 * 60_000
+
+
+def expire_overdue(rows, now_ms):
+    """Ban sao `rows`, trong do kenh LOCKED qua han duoc danh dau status = "timedout" (khong sua danh sach goc;
+    kenh dang chot "settling" khong tinh)."""
+    took = [_ms(r, "updatedAt") - _ms(r, "openedAt") for r in rows if _paid(r)]
+    limit = min(LATE_MAX, max(LATE_MIN, max(took, default=LATE_MAX) + 5 * 60_000))
+    return [dict(r, status="timedout") if str(r.get("paymentStatus") or "").upper() == "LOCKED" and r.get("status") == "open"
+            and _ms(r, "openedAt") and now_ms - _ms(r, "openedAt") > limit else r for r in rows]
+
+
 def judge(rows, now_ms, min_rate=None, max_bad=None, fresh_sec=None):
     """(ti le PAID tren 50 kenh hoan tat gan nhat, '') neu dat ca dieu kien 1-3, nguoc lai (None, ly do).
     Mac dinh = bac san; truyen min_rate/max_bad/fresh_sec de cham bac chat."""
     MIN_RATE_ = MIN_RATE if min_rate is None else min_rate
     MAX_BAD_ = MAX_BAD if max_bad is None else max_bad
     FRESH_ = FRESH_SEC if fresh_sec is None else fresh_sec
-    rows = [r for r in rows or [] if isinstance(r, dict)]
+    rows = expire_overdue([r for r in rows or [] if isinstance(r, dict)], now_ms)
     done = sorted((r for r in rows if _completed(r)), key=lambda r: -_ms(r, "openedAt"))
     if len(done) < WINDOW:
         return None, f"moi co {len(done)}/{WINDOW} kenh hoan tat"
