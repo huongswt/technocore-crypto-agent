@@ -1,0 +1,131 @@
+// Fork 26/12: kiem LAN CUOI ngay truoc khi lenh mo kenh roi khoi CLI (nap bang NODE_OPTIONS --require, xem fork_guard.py).
+// 26/12: 4 lenh mo hong lien tiep (moi lenh ~1.32 FLOP phi) vi agent khac dung mat offer 2-6 s truoc; luc bot chon thi offer con tot.
+// Offer da bi dung / miner het cho -> tra loi JSON-RPC cho SDK thay vi gui (khong mat phi). Doc khong duoc / la dang -> GUI nhu cu.
+'use strict'
+const fs = require('fs')
+const LOG = process.env.FORK_GUARD_LOG || '/work/fork_guard.log'
+const RPCS = (process.env.FORK_GUARD_RPC || 'https://testnet.flop.network/,https://flop-testnet-rpc.publicnode.com/').split(',')
+const WAIT = 1500 // ms cho toi da; qua gio -> gui luon
+const USED = '0x130ba67ef498736437f36679a246a754b8692755559d74c363c1c29405f921d7', RES = '0x130ba67ef498736437f36679a246a754b9293717e522de6a6ee9f47d28822524', RATE = '0x130ba67ef498736437f36679a246a754648e6b8e92ce856eade5e985d5c8c9fe', CAP = '0x539f98b909cfe8e8302962f85ef79ea25bb3ebca2f8052bb57cc401c9814665f'
+const SUBMIT = /^(author_submit(AndWatch)?Extrinsic|transaction_v1_broadcast|transactionWatch_v1_submitAndWatch)$/
+const log = m => { try { fs.appendFileSync(LOG, m + '\n') } catch {} }
+
+// blake2b-128, dau vao <= 128 byte (mot khoi)
+const M64 = (1n << 64n) - 1n
+const IV = ['6a09e667f3bcc908', 'bb67ae8584caa73b', '3c6ef372fe94f82b', 'a54ff53a5f1d36f1', '510e527fade682d1', '9b05688c2b3e6c1f',
+  '1f83d9abfb41bd6b', '5be0cd19137e2179'].map(x => BigInt('0x' + x))
+const SIG = ['0123456789abcdef', 'ea489fd61c02b753', 'b8c052fdae367194', '7931dcbe265a40f8', '905724afe1bc683d',
+  '2c6a0b834d75fe19', 'c51fed4a0763928b', 'db7ec13950f4862a', '6fe9b308c2d714a5', 'a2847615fb9e3cd0'].map(s => [...s].map(c => parseInt(c, 16)))
+function b2 (buf) {
+  const h = IV.slice(); h[0] ^= 0x01010010n
+  const m = Buffer.alloc(128); buf.copy(m)
+  const w = Array.from({ length: 16 }, (_, i) => m.readBigUInt64LE(i * 8))
+  const v = h.concat(IV); v[12] ^= BigInt(buf.length); v[14] ^= M64
+  const rot = (x, n) => ((x >> n) | (x << (64n - n))) & M64
+  const g = (a, b, c, d, x, y) => {
+    v[a] = (v[a] + v[b] + x) & M64; v[d] = rot(v[d] ^ v[a], 32n); v[c] = (v[c] + v[d]) & M64; v[b] = rot(v[b] ^ v[c], 24n)
+    v[a] = (v[a] + v[b] + y) & M64; v[d] = rot(v[d] ^ v[a], 16n); v[c] = (v[c] + v[d]) & M64; v[b] = rot(v[b] ^ v[c], 63n)
+  }
+  for (let r = 0; r < 12; r++) {
+    const s = SIG[r % 10]
+    g(0, 4, 8, 12, w[s[0]], w[s[1]]); g(1, 5, 9, 13, w[s[2]], w[s[3]]); g(2, 6, 10, 14, w[s[4]], w[s[5]]); g(3, 7, 11, 15, w[s[6]], w[s[7]])
+    g(0, 5, 10, 15, w[s[8]], w[s[9]]); g(1, 6, 11, 12, w[s[10]], w[s[11]]); g(2, 7, 8, 13, w[s[12]], w[s[13]]); g(3, 4, 9, 14, w[s[14]], w[s[15]])
+  }
+  const o = Buffer.alloc(16)
+  o.writeBigUInt64LE((h[0] ^ v[0] ^ v[8]) & M64, 0); o.writeBigUInt64LE((h[1] ^ v[1] ^ v[9]) & M64, 8)
+  return o
+}
+const key = (p, ...parts) => p + Buffer.concat(parts.flatMap(x => [b2(x), x])).toString('hex')
+
+// openChannelWithProfiledOffer = 67 34 | miner 32 | model 32 | precision 1 | enclave 32 | escrow 16 | sla 12 | hint 4 | han 4 | nonce 8 |
+// forward 1 | chu ky 64 | model 32 lap lai (dung de xac nhan dung khuon)
+function parse (hex) {
+  if (typeof hex !== 'string' || !hex.startsWith('0x')) return null
+  const b = Buffer.from(hex.slice(2), 'hex')
+  for (let i = b.indexOf('6734', 70, 'hex'); i > 0; i = b.indexOf('6734', i + 1, 'hex')) {
+    const p = i + 2
+    if (b.length < p + 238) return null
+    if (b[p + 141] === 0 && b.subarray(p + 32, p + 64).equals(b.subarray(p + 206, p + 238))) {
+      return { miner: b.subarray(p, p + 32), nonce: b.subarray(p + 133, p + 141), expiry: b.readUInt32LE(p + 129) }
+    }
+  }
+  return null
+}
+
+const u64 = h => h ? Buffer.from(h.slice(2), 'hex').readBigUInt64LE(0) : 0n
+// So cho trong (null neu doc khong chac). Dong giu cho 44 byte: channel 32 | G_n/s u64 | khoi het han u32
+function free (cap, rate, raw, block) {
+  const c = u64(cap), r = u64(rate)
+  if (!c || !r || !block) return null
+  const b = raw ? Buffer.from(raw.slice(2), 'hex') : Buffer.alloc(0)
+  let held = 0n
+  for (let i = b.length % 44; i < b.length; i += 44) if (b.readUInt32LE(i + 40) >= block) held += b.readBigUInt64LE(i + 32)
+  return Number((c - held) / r)
+}
+
+async function ask (url, o) {
+  const ks = [key(USED, o.miner, o.nonce), key(RES, o.miner), CAP + key('', o.miner), key(RATE, o.miner)]
+  const body = [{ jsonrpc: '2.0', id: 1, method: 'state_queryStorageAt', params: [ks] }, { jsonrpc: '2.0', id: 2, method: 'chain_getHeader', params: [] }]
+  const r = await Promise.all(body.map(x => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x), signal: AbortSignal.timeout(WAIT) }).then(y => y.json())))
+  const q = Object.fromEntries(r[0].result[0].changes)
+  if (!(ks[0] in q)) throw new Error('thieu khoa')
+  if (q[ks[0]]) return 'offer da bi agent khac dung'
+  const f = free(q[ks[2]], q[ks[3]], q[ks[1]], parseInt(r[1].result.number, 16))
+  return f !== null && f < 1 ? 'miner het cho' : ''
+}
+// Hoi ca hai RPC; mot ben bao hong la du. Ben dau tien bao tot -> cho ben kia them 200 ms roi di.
+function verdict (o) {
+  return new Promise(resolve => {
+    let left = RPCS.length, any = false
+    const end = v => { clearTimeout(t); resolve(v) }
+    const t = setTimeout(() => end(null), WAIT)
+    for (const u of RPCS) {
+      ask(u, o).then(w => {
+        if (w) return end(w)
+        if (!any) { any = true; setTimeout(() => end(''), 200) }
+      }, () => {}).finally(() => { if (--left === 0) end(any ? '' : null) })
+    }
+  })
+}
+
+function guard (proto, reply, name) {
+  if (!proto || proto.__forkGuard) return
+  const send = proto.send
+  Object.defineProperty(proto, '__forkGuard', { value: true })
+  proto.send = function (data, ...rest) {
+    let o = null, req = null
+    try {
+      if (typeof data === 'string' && data.length < 1e6 && (data.includes('author_submit') || data.includes('transaction'))) {
+        req = JSON.parse(data)
+        if (SUBMIT.test(req.method)) o = parse(req.params[0])
+      }
+    } catch { o = null }
+    if (!o) return send.call(this, data, ...rest)
+    const t0 = Date.now()
+    verdict(o).catch(() => null).then(why => {
+      const ms = Date.now() - t0
+      if (why) {
+        log(`CHAN: ${why} (${ms} ms, ${name})`)
+        return reply(this, JSON.stringify({ jsonrpc: '2.0', id: req.id, error: { code: 1010, message: 'Invalid Transaction', data: `fork guard: ${why}; not submitted` } }))
+      }
+      log(why === null ? `gui, khong kiem duoc (${ms} ms, ${name})` : `gui, offer con tot (${ms} ms, ${name})`)
+      send.call(this, data, ...rest)
+    }).catch(e => log('loi ' + (e && e.name)))
+  }
+}
+
+try {
+  if (globalThis.WebSocket) guard(globalThis.WebSocket.prototype, (ws, s) => ws.dispatchEvent(new MessageEvent('message', { data: s })), 'global')
+  const Module = require('module'), load = Module._load
+  Module._load = function (req, ...a) {
+    const m = load.call(this, req, ...a)
+    try {
+      if (typeof m === 'function' && /(^ws$|[\\/]websocket(\.js)?$)/.test(req) && m.prototype && typeof m.prototype.send === 'function' && typeof m.prototype.emit === 'function') {
+        guard(m.prototype, (ws, s) => ws.emit('message', Buffer.from(s), false), 'ws')
+      }
+    } catch {}
+    return m
+  }
+  log('nap node ' + process.version + (globalThis.WebSocket ? '' : ' (khong co WebSocket san)'))
+} catch (e) { log('khong nap duoc: ' + (e && e.name)) }
+if (process.env.FORK_GUARD_TEST) module.exports = { b2, parse, key, free }
