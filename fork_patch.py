@@ -189,6 +189,20 @@ except Exception as _e:
     print("fork patch: ghi so cau hoi applied")
 else:
     print("::warning title=Fork patch::ghi so cau hoi: khong thay ham _run — bo qua")
+# 26/12: kiem offer LAN CUOI ngay truoc khi CLI gui lenh mo (fork_guard.cjs) — boc ngoai cung ham _run.
+_d = open(D, encoding="utf-8").read()
+if "def _run(" in _d and "fork_guard" not in _d:
+    open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + """
+
+try:
+    import fork_guard as _fgd
+    _run = _fgd.wrap(_run)
+except Exception as _e:
+    print(f"::warning::fork guard: {_e!r}")
+""")
+    print("fork patch: kiem offer lan cuoi applied")
+else:
+    print("::warning title=Fork patch::kiem offer lan cuoi: khong thay ham _run — bo qua")
 # 14/12: phien 6.06 FLOP mo 12/12 11:15 van LOCKED/open 40+ gio — bot mat dau (khong trong pending) nen khong bao gio
 # gui timeout. Ban va theo cho trong ham bi loi rieng doi cau truc ("khong tim thay cho va" moi luot) -> gio GOI BOC
 # run_step o cuoi file: sau luot chinh, quet explorer, kenh cua vi con LOCKED/open qua 3 gio -> recover_channels

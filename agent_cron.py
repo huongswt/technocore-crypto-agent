@@ -3837,9 +3837,11 @@ def _claim_http_get_receipt(url, receipt):
 
 
 def _claim_http_post(url, body):
-    # Faucet chờ giao dịch vào block rồi mới trả lời; 30s bị ReadTimeout. Hết giờ vẫn an toàn (giữ nonce, gửi lại).
-    r = requests.post(url, json=body, headers={"User-Agent": UA, "Content-Type": "application/json"},
-                      timeout=(10, 90))
+    import flop_agent_claim as fac
+    # Faucet chờ giao dịch vào block rồi mới trả lời; 30s bị ReadTimeout (fork: 90s). Hết giờ vẫn an toàn (giữ nonce, gửi lại).
+    # Đơn đồng bộ: faucet giữ kết nối tới khi chuyển tiền xong, cần chờ lâu hơn.
+    wait = (10, 90) if body.get("async") or not fac.sync_claims() else fac.SYNC_POST_TIMEOUT
+    r = requests.post(url, json=body, headers={"User-Agent": UA, "Content-Type": "application/json"}, timeout=wait)
     try:
         data = r.json() if r.content else None
     except ValueError:

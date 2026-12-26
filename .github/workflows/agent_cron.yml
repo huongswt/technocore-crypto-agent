@@ -679,6 +679,8 @@ jobs:
           FLOP_FAUCET_BUSY_TRIES: ${{ vars.FLOP_FAUCET_BUSY_TRIES || '15' }}  # fork 22/12: mac dinh 15 (chu vi chon 13/12)
           # Fork 14/12: lan GitHub chi gui o phut 14->4 cua chu ky 20 phut (UTC); may nha (flop_claim_loop.py) dung phut 4->14.
           FLOP_FAUCET_CLAIM_WINDOW: ${{ vars.FLOP_FAUCET_CLAIM_WINDOW || '14-4' }}
+          # on = làn GitHub gửi đơn đồng bộ, không qua làn biên nhận async (trống = async như cũ).
+          FLOP_FAUCET_SYNC: ${{ vars.FLOP_FAUCET_SYNC }}
           # Nội dung AI tuỳ chọn (mặc định TẮT). Trước đây code đọc các biến này nhưng workflow
           # KHÔNG map -> đặt Repo Variable không có tác dụng gì.
           FLOP_DIGEST_ENABLED: ${{ vars.FLOP_DIGEST_ENABLED }}
