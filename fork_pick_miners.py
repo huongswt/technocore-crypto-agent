@@ -33,7 +33,7 @@ def offer_feed():
             except (requests.RequestException, ValueError):
                 pass
     return _FEED["v"]
-TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "25")), int(os.environ.get("FORK_PICK_BUDGET") or 170)   # 21/12: 110 -> 170 s (doc FLOPScan thu lai lau hon)
+TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "40")), int(os.environ.get("FORK_PICK_BUDGET") or 230)   # 26/12: kho 229 -> 305 miner, giu toi 40 (truoc 25)
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
 BAN_H = fork_strict.BAN_H   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
