@@ -199,6 +199,8 @@ def reason(miner, get=None):
             why = size_reason(rows)
     if not why:
         why = own_open_fails().get(miner, "")
+    if not why and (miner in own_bad_channels() or miner in failed_for_us([r for r in rows or [] if r.get("agent") == WALLET], now * 1000)):
+        why = f"vua lam hong kenh cua vi nay (nghi {BAN_H:g} gio, lap lai thi {REPEAT_BAN_H:g} gio)"
     _cache[miner] = (now, why)
     return why
 
@@ -284,6 +286,52 @@ def own_open_fails(req=None, now=None):
         _own["v"] = {**_own["v"], **open_fails(_merge_fails(None, now * 1000), now * 1000)}
     _own["at"] = now
     return _own["v"]
+
+
+# --- miner vua lam hong KENH cua vi nay ---
+# 26/12: luat nghi 6 / 24 gio truoc chi nam o buoc chon danh sach (fork_pick_miners); duong cho offer khong qua buoc do -> 07:25
+# mo lai vao 5CXqB68v trong khi kenh 05:15 con treo. Gio kiem ca o reason(), ngay truoc khi mo.
+BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
+STUCK_MIN = float(os.environ.get("FORK_STUCK_MIN") or 60)        # LOCKED qua 60 phut (han kenh ~31 phut) = hong
+REPEAT_BAN_H = float(os.environ.get("FORK_REPEAT_BAN_HOURS") or 24)   # >= 2 kenh hong trong 72 gio -> nghi 24 gio
+
+
+def failed_for_us(rows, now_ms):
+    """Miner vua lam hong kenh cua vi nay. 23/12: bot hoan lay lai coc khi phi cao nen kenh hong nam o LOCKED/open chu
+    khong thanh REFUNDED -> truoc day khong bi tinh (5EA9HpfB hong 3 kenh van duoc chon). Kenh dang chay (tre hon
+    STUCK_MIN) va kenh dang chot (settling) khong tinh. 1 lan -> nghi BAN_H gio; >= 2 lan / 72 gio -> REPEAT_BAN_H."""
+    ages = {}
+    for c in rows:
+        try:
+            age = (now_ms - float(c["openedAt"])) / 36e5
+            stuck = c.get("paymentStatus") == "LOCKED" and c.get("status") == "open" and age * 60 > STUCK_MIN
+            if c.get("paymentStatus") == "REFUNDED" or stuck: ages.setdefault(c["miner"], []).append(age)
+        except (KeyError, TypeError, ValueError):
+            continue
+    return {m for m, a in ages.items() if min(a) <= BAN_H or (min(a) <= REPEAT_BAN_H and sum(x <= 72 for x in a) >= 2)}
+
+
+_chan = {"at": 0.0, "v": set()}
+
+
+def own_bad_channels(req=None, now=None):
+    """failed_for_us() tu 100 kenh gan nhat cua vi; cache CACHE_SEC giay, FLOPScan loi -> dung ket qua truoc."""
+    now = time.time() if now is None else now
+    if _chan["at"] and now - _chan["at"] <= CACHE_SEC:
+        return _chan["v"]
+    for i in range(4):
+        try:
+            r = (req or requests.get)(f"{EXP}/compute-channels", params={"agent": WALLET, "limit": 100}, timeout=TRY_TIMEOUT)
+            j = r.json() if r.ok else None
+            if valid(j):
+                _chan["v"] = failed_for_us(j["data"], now * 1000)
+                break
+        except (requests.RequestException, ValueError):
+            pass
+        if req is None and i < 3:
+            time.sleep(2)
+    _chan["at"] = now
+    return _chan["v"]
 
 
 MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"

@@ -35,7 +35,7 @@ def offer_feed():
     return _FEED["v"]
 TOP, BUDGET = int(os.environ.get("FORK_PICK_TOP", "25")), int(os.environ.get("FORK_PICK_BUDGET") or 170)   # 21/12: 110 -> 170 s (doc FLOPScan thu lai lau hon)
 WALLET = os.environ.get("FORK_WALLET", "5HqzMyiCkY1yxFB7RBe2xDZrGhdZF3ZZk3RunxGqPnNXzVva")
-BAN_H = float(os.environ.get("FORK_BAN_HOURS", "6"))   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
+BAN_H = fork_strict.BAN_H   # miner de phien CUA VI NAY het han -> nghi BAN_H gio
 EXCLUDE_MODELS = [x.strip().lower() for x in (os.environ.get("FORK_EXCLUDE_MODELS") or "qwen3-32b").split(",") if x.strip()]
 T0 = time.time()
 
@@ -206,23 +206,7 @@ def last_paid(rows):
     return max((int(c.get("updatedAt") or c.get("openedAt") or 0) for c in rows if c.get("paymentStatus") == "PAID"), default=0)
 
 
-STUCK_MIN = float(os.environ.get("FORK_STUCK_MIN") or 60)        # LOCKED qua 60 phut (han kenh ~31 phut) = hong
-REPEAT_BAN_H = float(os.environ.get("FORK_REPEAT_BAN_HOURS") or 24)   # >= 2 kenh hong trong 72 gio -> nghi 24 gio
-
-
-def failed_for_us(rows, now_ms):
-    """Miner vua lam hong kenh cua vi nay. 23/12: bot hoan lay lai coc khi phi cao nen kenh hong nam o LOCKED/open chu
-    khong thanh REFUNDED -> truoc day khong bi tinh (5EA9HpfB hong 3 kenh van duoc chon). Kenh dang chay (tre hon
-    STUCK_MIN) va kenh dang chot (settling) khong tinh. 1 lan -> nghi BAN_H gio; >= 2 lan / 72 gio -> REPEAT_BAN_H."""
-    ages = {}
-    for c in rows:
-        try:
-            age = (now_ms - float(c["openedAt"])) / 36e5
-            stuck = c.get("paymentStatus") == "LOCKED" and c.get("status") == "open" and age * 60 > STUCK_MIN
-            if c.get("paymentStatus") == "REFUNDED" or stuck: ages.setdefault(c["miner"], []).append(age)
-        except (KeyError, TypeError, ValueError):
-            continue
-    return {m for m, a in ages.items() if min(a) <= BAN_H or (min(a) <= REPEAT_BAN_H and sum(x <= 72 for x in a) >= 2)}
+STUCK_MIN, REPEAT_BAN_H, failed_for_us = fork_strict.STUCK_MIN, fork_strict.REPEAT_BAN_H, fork_strict.failed_for_us
 
 
 def bad_for_us():
