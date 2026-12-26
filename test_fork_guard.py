@@ -103,26 +103,45 @@ def test_blake2_matches_python(tmp_path):
     assert p.stdout.split() == [hashlib.blake2b(bytes([5] * n), digest_size=16).hexdigest() for n in (0, 8, 32, 128)]
 
 
-def test_prepare_only_touches_session_commands(tmp_path):
-    base = ["docker", "run", "--rm", "-v", f"{tmp_path}:/work", "-e", "K", "img", "session", "run"]
-    cmd, logf = g.prepare(base)
-    assert cmd == ["docker", "run", "-e", g.OPT] + base[2:] and (tmp_path / "fork_guard.cjs").exists() and logf
-    for other in (base[:-2] + ["keys", "import"], ["node", "x"], ["docker", "run", "img"], base[:3] + ["-e", "NODE_OPTIONS=x"] + base[3:]):
-        assert g.prepare(other) == (other, None)
+SDK = ["docker", "run", "--rm", "--network", "host", "-w", "/app", "--entrypoint", "node", "-e", "K", "img", "--input-type=module"]
 
 
-def test_off_switch(tmp_path, monkeypatch):
+def test_prepare_works_with_and_without_a_work_mount(tmp_path):
+    for base in (SDK, ["docker", "run", "--rm", "-v", f"{tmp_path}:/work", "-e", "K", "img", "session", "run"]):
+        cmd, logf, why = g.prepare(base)
+        d = os.path.dirname(logf)
+        assert why == "" and cmd == ["docker", "run", "-v", f"{d}:/forkguard", "-e", g.OPT] + base[2:]
+        assert os.path.exists(os.path.join(d, "fork_guard.cjs")) and not list(tmp_path.iterdir())
+        shutil.rmtree(d)
+
+
+def test_prepare_keeps_existing_node_options():
+    cmd, logf, _ = g.prepare(["docker", "run", "-e", "NODE_OPTIONS=--max-old-space-size=99", "img", "x"])
+    assert "NODE_OPTIONS=--max-old-space-size=99 " + g.REQ in cmd and g.OPT not in cmd
+    shutil.rmtree(os.path.dirname(logf))
+
+
+def test_prepare_leaves_other_commands_alone(monkeypatch):
+    imp = ["docker", "run", "-v", "/x:/work", "img", "keys", "import"]
+    assert g.prepare(imp) == (imp, None, "")                      # lenh mang khoa: khong dung vao
+    for other in (["node", "x", "y"], ["docker", "run", "-e", "NODE_OPTIONS", "img"]):
+        cmd, logf, why = g.prepare(other)
+        assert cmd == other and logf is None and why              # bo qua thi phai noi ly do
     monkeypatch.setenv("FORK_GUARD", "off")
-    c_ = ["docker", "run", "-v", f"{tmp_path}:/work", "img"]
-    assert g.prepare(c_) == (c_, None)
+    assert g.prepare(SDK) == (SDK, None, "")
 
 
-def test_wrap_reports_and_survives_errors(tmp_path):
-    out = []
+def test_wrap_reports_cleans_up_and_survives_errors():
+    out, dirs = [], []
 
     def once(cmd, env, t):
-        (tmp_path / "fork_guard.log").write_text("nap node v22\ngui, offer con tot (90 ms, global)\n")
+        dirs.append(cmd[3][:-len(":/forkguard")])
+        with open(os.path.join(dirs[-1], "fork_guard.log"), "w") as f:
+            f.write("nap global\nnap node v22\n" + ("gui, offer con tot (90 ms, global)\n" if len(dirs) == 1 else ""))
         return 0, "ok", ""
-    assert g.wrap(once, out.append)(["docker", "run", "-v", f"{tmp_path}:/work", "img"], {}, 5) == (0, "ok", "")
-    assert out == ["::notice title=fork guard::gui, offer con tot (90 ms, global)"]
+    run = g.wrap(once, out.append)
+    assert run(SDK, {}, 5) == (0, "ok", "") and run(SDK, {}, 5)[0] == 0
+    assert out == ["::notice title=fork guard::gui, offer con tot (90 ms, global)",
+                   "::notice title=fork guard::nap global; nap node v22; khong thay lenh mo nao di qua"]
+    assert not any(os.path.exists(d) for d in dirs)
     assert g.wrap(lambda *a: 1, out.append)(None, {}, 5) == 1

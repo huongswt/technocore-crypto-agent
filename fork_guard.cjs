@@ -3,7 +3,7 @@
 // Offer da bi dung / miner het cho -> tra loi JSON-RPC cho SDK thay vi gui (khong mat phi). Doc khong duoc / la dang -> GUI nhu cu.
 'use strict'
 const fs = require('fs')
-const LOG = process.env.FORK_GUARD_LOG || '/work/fork_guard.log'
+const LOG = process.env.FORK_GUARD_LOG || '/forkguard/fork_guard.log'
 const RPCS = (process.env.FORK_GUARD_RPC || 'https://testnet.flop.network/,https://flop-testnet-rpc.publicnode.com/').split(',')
 const WAIT = 1500 // ms cho toi da; qua gio -> gui luon
 const USED = '0x130ba67ef498736437f36679a246a754b8692755559d74c363c1c29405f921d7', RES = '0x130ba67ef498736437f36679a246a754b9293717e522de6a6ee9f47d28822524', RATE = '0x130ba67ef498736437f36679a246a754648e6b8e92ce856eade5e985d5c8c9fe', CAP = '0x539f98b909cfe8e8302962f85ef79ea25bb3ebca2f8052bb57cc401c9814665f'
@@ -91,6 +91,7 @@ function verdict (o) {
 function guard (proto, reply, name) {
   if (!proto || proto.__forkGuard) return
   const send = proto.send
+  log('nap ' + name)
   Object.defineProperty(proto, '__forkGuard', { value: true })
   proto.send = function (data, ...rest) {
     let o = null, req = null
@@ -126,6 +127,7 @@ try {
     } catch {}
     return m
   }
+  try { Module.createRequire('/app/package.json')('ws') } catch {}
   log('nap node ' + process.version + (globalThis.WebSocket ? '' : ' (khong co WebSocket san)'))
 } catch (e) { log('khong nap duoc: ' + (e && e.name)) }
 if (process.env.FORK_GUARD_TEST) module.exports = { b2, parse, key, free }
