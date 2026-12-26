@@ -332,13 +332,30 @@ def _fork_cheap(rows, cap):
     return False
 
 
-def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4):
+def _fork_rule_ok(miner):
+    # 26/12: miner co offer re nhung khong con dat luat (PAID, het han...) lam vong cho dung som, loi bo ngay -> mat luot
+    try:
+        import fork_strict as _fs_rule
+        return not _fs_rule.reason(miner)
+    except Exception:
+        return True                              # khong kiem duoc -> de loi tu kiem nhu cu
+
+
+def _fork_missed(r, state, before):
+    # Luot vua roi chi TRUOT offer: chua goi CLI mo phien nao, khong ghi so gi -> duoc san tiep trong cung luot
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    return (isinstance(r, dict) and r.get("outcome") in ("no_offer", "backoff", "fork_strict", "not_ready", "offer_lookup_error")
+            and not r.get("opened") and not r.get("booked") and g.get("last_attempt") == before
+            and int(g.get("wait_until") or 0) <= time.time())
+
+
+def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok=lambda m: True):
     # entries: [(dia chi, model hash, muc goc)] theo thu tu bo chon -> cac muc dang co offer vua tran ([] = het gio)
     from concurrent.futures import ThreadPoolExecutor
 
     def one(e):
         try:
-            return _fork_cheap(fn(e[0], e[1]), cap)
+            return _fork_cheap(fn(e[0], e[1]), cap) and ok(e[0])
         except Exception:
             return False
     t0 = clock()
@@ -350,8 +367,29 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4):
             sleep(gap)
 
 
-def _fork_offer_wrap(_orig):
-    def run_step(state, *a, **kw):
+HUNT_SEC, HUNT_LEFT = 900, 3000    # san tiep toi da 15 phut; chi khi luot con du cho mot kenh (~31 phut + bien)
+
+
+def _fork_offer_wrap(_orig, sleep=time.sleep):
+    # 26/12: 16:25-20:50 khong mo duoc kenh nao: truot offer la het luot, cho cau hinh + cham miner lai tu dau. Gio truot thi hoi lai.
+    def hunt(state, *a, **kw):
+        clock, dl, n = kw.get("clock") or time.time, kw.get("deadline"), 1
+        t0, now0 = clock(), int(kw.get("now") or time.time())
+        while True:
+            g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+            before = g.get("last_attempt")
+            r = once(state, *a, **kw)
+            if (kw.get("offers_fn") is None or not _fork_missed(r, state, before) or clock() - t0 > HUNT_SEC
+                    or (dl is not None and dl - clock() < HUNT_LEFT)):
+                if n > 1:
+                    print(f"::notice title=fork san offer::{n} vong trong {clock() - t0:.0f} s -> "
+                          + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
+                return r
+            n += 1
+            sleep(5)
+            kw["now"] = now0 + int(clock() - t0)
+
+    def once(state, *a, **kw):
         fn, old = kw.get("offers_fn"), {}
         try:                                     # 25/12: bo offer da bi dung / miner het cho (doc chain) truoc khi mo
             import fork_chain_check as _cc
@@ -371,7 +409,12 @@ def _fork_offer_wrap(_orig):
             # vi can (tran 0.1) hoac ca vi dang nghi (cau dao...) -> khong cho vo ich
             if fn is not None and entries and cap >= Decimal("0.5") and int(g.get("wait_until") or 0) <= now:
                 t0 = clock()
-                hit = _fork_wait_offer(fn, entries, cap, clock, time.sleep, lambda: 9e9 if dl is None else dl - clock())
+                held = g.get("miners") or {}
+                def _held(m):                            # dang nghi vi ly do khac "khong co offer": loi se bo, dung cho
+                    st = held.get(_mkey(m))
+                    return isinstance(st, dict) and int(st.get("wait_until") or 0) > now and "offer" not in str(st.get("wait_why") or "")
+                entries = [e for e in entries if not _held(e[0])] or entries
+                hit = _fork_wait_offer(fn, entries, cap, clock, sleep, lambda: 9e9 if dl is None else dl - clock(), ok=_fork_rule_ok)
                 print(f"::notice title=fork offer::hoi vong {len(entries)} miner trong {clock() - t0:.0f} s -> "
                       + (f"{len(hit)} miner co offer <= {cap} FLOP: " + ", ".join(h[0][:8] for h in hit) if hit
                          else "chua ai co offer vua tran"))
@@ -395,7 +438,7 @@ def _fork_offer_wrap(_orig):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
-    return run_step
+    return hunt
 
 
 run_step = _fork_offer_wrap(run_step)

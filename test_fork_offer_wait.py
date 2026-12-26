@@ -51,6 +51,7 @@ def _step(monkeypatch, cap, state, fn=lambda m, h: [_row(1)] if m == B else []):
     monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://a q {HX}; {B} https://b q {HX}")
     monkeypatch.delenv("FLOP_DIRECT_PREFER_MINERS", raising=False)
     ns = _ns()
+    ns["_fork_rule_ok"] = lambda m: True
     seen = []
     ns["_fork_offer_wrap"](lambda st, **k: seen.append((os.environ["FLOP_DIRECT_MINERS"],
                                                         os.environ.get("FLOP_DIRECT_PREFER_MINERS"))))(state, offers_fn=fn, now=1000)
@@ -66,7 +67,8 @@ def test_only_miners_with_an_offer_go_to_the_core_and_their_hold_is_released(mon
 
 def test_other_holds_are_kept(monkeypatch):
     ms = {fd._mkey(B): {"wait_until": 9999, "wait_why": "not ready"}}
-    _step(monkeypatch, "1.15", {fd.KEY: {"miners": ms}})
+    got = _step(monkeypatch, "1.15", {fd.KEY: {"miners": ms}}, lambda m, h: [_row(1)])
+    assert got == (f"{A} https://a q {HX}", A)            # B dang nghi: khong tinh la co offer
     assert ms[fd._mkey(B)]["wait_until"] == 9999
 
 
@@ -104,3 +106,42 @@ def test_no_offer_and_no_history_is_dropped(monkeypatch):
     monkeypatch.setattr(p.fork_strict, "fetch", lambda *a, **k: [])
     monkeypatch.setattr(p, "snapshot_rank", lambda: {"m": 0})
     assert p.score("m h") is None
+
+
+def test_miner_failing_the_rule_does_not_end_the_wait():
+    es, t = [(A, HX, "a"), (B, HX, "b")], [0.0]
+    hit = _ns()["_fork_wait_offer"](lambda m, h: [_row(1)], es, Decimal("1.15"), lambda: t[0],
+                                    lambda s: t.__setitem__(0, t[0] + s), lambda: 9e9, ok=lambda m: m == B)
+    assert [h[2] for h in hit] == ["b"]
+
+
+def _hunt(monkeypatch, results, left=9000, spend=False, step=20):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{B} https://b q {HX}")
+    ns, t, calls = _ns(), [1000.0], []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        calls.append(k["now"])
+        t[0] += step
+        if spend:
+            st[fd.KEY] = {"last_attempt": k["now"]}
+        return dict(results[min(len(calls), len(results)) - 1])
+    r = ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+        {}, offers_fn=lambda m, h: [_row(1)], now=1000, clock=lambda: t[0], deadline=1000 + left)
+    return r["outcome"], calls
+
+
+def test_a_missed_offer_is_hunted_again_in_the_same_run(monkeypatch):
+    got, calls = _hunt(monkeypatch, [{"outcome": "backoff"}, {"outcome": "no_offer"}, {"outcome": "opened", "opened": 1}])
+    assert got == "opened" and calls == [1000, 1025, 1050]
+
+
+def test_hunt_stops_on_spend_booking_other_outcomes_and_time(monkeypatch):
+    miss = [{"outcome": "backoff"}]
+    assert len(_hunt(monkeypatch, miss, spend=True)[1]) == 1
+    assert len(_hunt(monkeypatch, [{"outcome": "backoff", "booked": 1}])[1]) == 1
+    for o in ("low_balance", "fee_wait", "fail_breaker", "unknown_outcome", "rpc_down"):
+        assert len(_hunt(monkeypatch, [{"outcome": o}])[1]) == 1
+    assert len(_hunt(monkeypatch, miss, left=2900)[1]) == 1
+    assert 30 <= len(_hunt(monkeypatch, miss)[1]) <= 40        # het 15 phut thi dung
