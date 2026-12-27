@@ -107,7 +107,7 @@ def test_workflow_long_channel_settings():
         assert "FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '8' }}" in f
         assert "FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '2600' }}" in f
         assert "FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}" in f
-    assert "FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '4300' }}" in wf and "timeout-minutes: 80" in wf
+    assert "FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '4300' }}" in wf and "timeout-minutes: 90" in wf
     assert 'FORK_MIN_SESSION: "0.1"' in wf
     assert "FORK_STRICT_FALLBACK_OK: ${{ steps.pick.outputs.fallback_ok }}" in wf
 

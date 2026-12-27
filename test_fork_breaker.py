@@ -73,6 +73,7 @@ def test_old_six_hour_hold_is_released_but_a_60_minute_one_is_kept(tmp_path, mon
     monkeypatch.setattr(urllib.request, "urlopen", offline)
     monkeypatch.setattr(requests, "get", offline)
     monkeypatch.setattr("time.sleep", lambda s: None)
+    fd.HUNT_SEC = -1                    # khong san offer lai trong test (cho that toi 15 phut)
     monkeypatch.setattr(t, "fd", fd)
 
     def run(wait, why, last=""):
