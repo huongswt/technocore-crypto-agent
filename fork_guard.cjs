@@ -46,11 +46,15 @@ function parse (hex) {
     const p = i + 2
     if (b.length < p + 238) return null
     if (b[p + 141] === 0 && b.subarray(p + 32, p + 64).equals(b.subarray(p + 206, p + 238))) {
-      return { miner: b.subarray(p, p + 32), nonce: b.subarray(p + 133, p + 141), expiry: b.readUInt32LE(p + 129) }
+      return { miner: b.subarray(p, p + 32), nonce: b.subarray(p + 133, p + 141), expiry: b.readUInt32LE(p + 129), escrow: b.readBigUInt64LE(p + 97) + (b.readBigUInt64LE(p + 105) << 64n) }
     }
   }
   return null
 }
+
+// 28/12: 2 kenh mo voi coc 2 FLOP du tran chu vi la 1.15 -> chan ngay truoc khi gui. Khong dat tran -> khong chan.
+const MAX = Math.round(Number(process.env.FORK_ESCROW_MAX || 0) * 1e6)
+const over = o => MAX > 0 && o.escrow > BigInt(MAX) * 10n ** 12n ? `coc ${Number(o.escrow / 10n ** 12n) / 1e6} > tran ${MAX / 1e6} FLOP` : ''
 
 const u64 = h => h ? Buffer.from(h.slice(2), 'hex').readBigUInt64LE(0) : 0n
 // So cho trong (null neu doc khong chac). Dong giu cho 44 byte: channel 32 | G_n/s u64 | khoi het han u32
@@ -103,7 +107,8 @@ function guard (proto, reply, name) {
     } catch { o = null }
     if (!o) return send.call(this, data, ...rest)
     const t0 = Date.now()
-    verdict(o).catch(() => null).then(why => {
+    const dear = over(o);
+    (dear ? Promise.resolve(dear) : verdict(o).catch(() => null)).then(why => {
       const ms = Date.now() - t0
       if (why) {
         log(`CHAN: ${why} (${ms} ms, ${name})`)

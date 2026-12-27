@@ -40,6 +40,9 @@ def prepare(cmd, src=SRC):
         extra += ["-e", OPT]
     else:
         out[at] = a[at] + " " + REQ
+    cap = (os.environ.get("FLOP_DIRECT_MAX_FLOP") or "").strip()
+    if cap:                        # 28/12: tran coc cua chu vi, kiem lai ngay truoc khi gui lenh mo
+        extra += ["-e", "FORK_ESCROW_MAX=" + cap]
     return out[:2] + extra + out[2:], logf, ""
 
 

@@ -10,6 +10,7 @@ import hashlib
 import os
 import struct
 import time
+from decimal import Decimal
 
 import requests
 
@@ -156,9 +157,25 @@ def usable(miner, rows, call=rpc, log=print):
         return rows
 
 
+def within_cap(rows):
+    """28/12: loi mo 2 kenh coc 2 FLOP du tran la 1.15 -> bo offer doi qua FLOP_DIRECT_MAX_FLOP truoc khi loi thay."""
+    try:
+        cap = int(Decimal((os.environ.get("FLOP_DIRECT_MAX_FLOP") or "").strip()) * 10 ** 18)
+    except ArithmeticError:
+        return rows                                      # khong dat tran
+    out = []
+    for r in rows or []:
+        try:
+            if int(r["offer"]["minEscrow"]) <= cap:
+                out.append(r)
+        except (KeyError, TypeError, ValueError):
+            out.append(r)                                # dong la: de loi tu xet nhu cu
+    return out
+
+
 def wrap(fn):
     """Boc offers_fn(miner, model) cua loi bot."""
     def offers(miner, *a, **kw):
-        return usable(miner, fn(miner, *a, **kw))
+        return usable(miner, within_cap(fn(miner, *a, **kw)))
     offers._fork_chain = True
     return offers

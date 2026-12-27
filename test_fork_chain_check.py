@@ -81,3 +81,14 @@ def test_core_gets_the_checked_reader(monkeypatch):
     seen = []
     ns["_fork_offer_wrap"](lambda st, **k: seen.append(k["offers_fn"](M, "0x")))({}, offers_fn=lambda m, h: [row(1), row(2)], now=1000)
     assert seen == [[row(2)]]
+
+
+def test_offers_above_the_owner_cap_never_reach_the_core(monkeypatch):
+    import fork_chain_check as fc
+    row = lambda v: {"offer": {"minEscrow": str(int(v * 100) * 10 ** 16)}}
+    odd = {"offer": {}}
+    monkeypatch.setattr(fc, "usable", lambda m, rows: rows)
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    assert fc.wrap(lambda m: [row(2), row(1.15), row(0.5), odd])("5x") == [row(1.15), row(0.5), odd]
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "")
+    assert fc.wrap(lambda m: [row(2)])("5x") == [row(2)]

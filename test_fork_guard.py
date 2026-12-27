@@ -27,7 +27,7 @@ w.send(JSON.stringify({ id: 42, method: 'author_submitAndWatchExtrinsic', params
 """
 
 
-def go(tmp_path, tx=TX, used=None, held=0, dead=False):
+def go(tmp_path, tx=TX, used=None, held=0, dead=False, cap=""):
     """Chay guard voi RPC gia. held = so cho dang giu trong 4 cho."""
     seen = []
 
@@ -53,7 +53,7 @@ def go(tmp_path, tx=TX, used=None, held=0, dead=False):
     s = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     log = tmp_path / "g.log"
-    env = {**os.environ, "FORK_GUARD_LOG": str(log), "FORK_GUARD_RPC": f"http://127.0.0.1:{s.server_port}/", "NODE_OPTIONS": ""}
+    env = {**os.environ, "FORK_GUARD_LOG": str(log), "FORK_GUARD_RPC": f"http://127.0.0.1:{s.server_port}/", "NODE_OPTIONS": "", "FORK_ESCROW_MAX": cap}
     try:
         p = subprocess.run([NODE, "-e", JS, g.SRC, tx], env=env, capture_output=True, text=True, timeout=30)
     finally:
@@ -153,3 +153,17 @@ def test_chain_note_is_a_notice_only_once():
     fc._note(out.append, "bo miner thu-lap")
     fc._note(out.append, "bo miner thu-lap")
     assert out == ["::notice title=fork chain::bo miner thu-lap", "[fork chain] bo miner thu-lap"]
+
+
+@need_node
+def test_escrow_above_the_owner_cap_is_not_sent(tmp_path):
+    out, log, _ = go(tmp_path, cap="0.99")                        # TX coc 1 FLOP
+    assert "SENT author" not in out and "CHAN: coc 1 > tran 0.99 FLOP" in log
+    assert "SENT author" in go(tmp_path, cap="1")[0]
+
+
+def test_owner_cap_is_passed_to_the_guard(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    cmd, logf, _ = g.prepare(SDK)
+    assert "FORK_ESCROW_MAX=1.15" in cmd
+    shutil.rmtree(os.path.dirname(logf))

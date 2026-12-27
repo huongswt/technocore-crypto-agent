@@ -51,7 +51,7 @@ def offer_balance(bal, mult, reserve, keep=Decimal(5), tip=Decimal(0)):
 def long_note():
     """28/12: gia tri THAT cua cac bien quyet dinh kenh dai (bien repo co the de len mac dinh trong yml)."""
     e = os.environ.get
-    return "luot " + " / ".join(f"{k} {e('FLOP_DIRECT_' + v) or '-'}" for k, v in (
+    return f"tran coc {e('FLOP_DIRECT_MAX_FLOP') or '-'}/{e('FLOP_DIRECT_ESCROW_CAP') or '-'}, luot " + " / ".join(f"{k} {e('FLOP_DIRECT_' + v) or '-'}" for k, v in (
         ("co ban", "TURNS"), ("nhanh", "FAST_TURNS"), ("han luot", "RUN_BUDGET_SEC"), ("cho", "TIMEOUT_SEC"),
         ("khoa", "MAX_DURATION_SEC")))
 
