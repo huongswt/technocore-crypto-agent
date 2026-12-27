@@ -357,6 +357,18 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok
 HUNT_SEC, HUNT_LEFT = 900, 3000    # san tiep toi da 15 phut; chi khi luot con du cho mot kenh (~31 phut + bien)
 
 
+def _fork_others(r, state, before, hits):
+    # 28/12: loi rieng cho nhom boarders toi 60 phut sau moi kenh, ke ca khi miner khac dat luat dang chao gia vua tran
+    # (17:50-18:45Z 27/12: 6 luot lien, vi 36.7 FLOP nam khong). -> cac muc ngoai nhom do de thu lai ngay ([] = giu nguyen)
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    if (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() == "on" or not isinstance(r, dict):
+        return []
+    if (r.get("outcome") != "paced" or "boarders" not in str(r) or r.get("opened") or r.get("booked")
+            or g.get("last_attempt") != before or int(g.get("wait_until") or 0) > time.time()):
+        return []
+    return [h for h in hits if "boarders" not in h[2]]
+
+
 def _fork_offer_wrap(_orig, sleep=time.sleep):
     # 26/12: 16:25-20:50 khong mo duoc kenh nao: truot offer la het luot, cho cau hinh + cham miner lai tu dau. Gio truot thi hoi lai.
     def hunt(state, *a, **kw):
@@ -377,7 +389,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             kw["now"] = now0 + int(clock() - t0)
 
     def once(state, *a, **kw):
-        fn, old = kw.get("offers_fn"), {}
+        fn, old, hit = kw.get("offers_fn"), {}, []
         try:                                     # 25/12: bo offer da bi dung / miner het cho (doc chain) truoc khi mo
             import fork_chain_check as _cc
             if fn is not None and not getattr(fn, "_fork_chain", False):
@@ -418,7 +430,19 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
         except Exception as e:
             print(f"::notice title=fork offer::loi {type(e).__name__} — chay danh sach nhu cu")
         try:
-            return _orig(state, *a, **kw)
+            before = (state.get(KEY) if isinstance(state.get(KEY), dict) else {}).get("last_attempt")
+            r = _orig(state, *a, **kw)
+            rest = _fork_others(r, state, before, hit)
+            if rest:                             # AUTO off: loi khong tu them lai miner nhom boarders vao danh sach
+                new = {"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in rest), "FLOP_DIRECT_AUTO_MINERS": "off",
+                       "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in rest)}
+                for k in new:
+                    old.setdefault(k, os.environ.get(k))
+                os.environ.update(new)
+                r = _orig(state, *a, **kw)
+                print(f"::notice title=fork khong cho boarders::thu {len(rest)} miner khac dang co offer -> "
+                      + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
+            return r
         finally:
             for k, v in old.items():
                 if v is None:
@@ -440,6 +464,9 @@ if all(x in _d for x in ("def run_step(state", "offers_fn", "def _env(", "def _m
         print(f"::warning title=Fork patch::cho offer: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::cho offer: khong thay run_step / offers_fn — bo qua")
+# 28/12: long30 bat tu 20:36 27/12 ma kenh khoa 2400 khoi van dung o 8 luot. Chi in CO / KHONG, khong in ma loi rieng.
+print("::notice title=fork luot dai::loi rieng: " + ", ".join(
+    f"{w} {'co' if w in _d else 'KHONG'}" for w in ("FLOP_DIRECT_FAST_TURNS", "long12", "long30", "2400")))
 # 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho
 # trong 1000/24h) va xoa moc chi -> mat ~259 FLOP. Boc flop_agent_claim.run_step: kiem lai han muc NGAY TRUOC khi xin.
 _CG = r'''

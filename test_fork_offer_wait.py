@@ -145,3 +145,37 @@ def test_hunt_stops_on_spend_booking_other_outcomes_and_time(monkeypatch):
         assert len(_hunt(monkeypatch, [{"outcome": o}])[1]) == 1
     assert len(_hunt(monkeypatch, miss, left=2900)[1]) == 1
     assert 30 <= len(_hunt(monkeypatch, miss)[1]) <= 40        # het 15 phut thi dung
+
+
+def _paced(monkeypatch, urls, result=None, **env):
+    """Loi gia: lan 1 cho nhom boarders, lan 2 mo kenh."""
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.setenv("FLOP_DIRECT_AUTO_MINERS", "on")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://{urls[0]} q {HX}; {B} https://{urls[1]} q {HX}")
+    monkeypatch.delenv("FLOP_DIRECT_PREFER_MINERS", raising=False)
+    monkeypatch.delenv("FORK_BOARDERS_WAIT", raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    ns, seen = _ns(), []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        seen.append((os.environ["FLOP_DIRECT_MINERS"], os.environ["FLOP_DIRECT_AUTO_MINERS"]))
+        return (result or {"outcome": "paced", "detail": "cho nhom miner boarders"}) if len(seen) == 1 else {"outcome": "opened"}
+    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row(1)], now=1000)
+    assert os.environ["FLOP_DIRECT_AUTO_MINERS"] == "on" and urls[0] in os.environ["FLOP_DIRECT_MINERS"]
+    assert "FLOP_DIRECT_PREFER_MINERS" not in os.environ
+    return r["outcome"], seen
+
+
+def test_boarders_wait_falls_through_to_other_miners_with_an_offer(monkeypatch):
+    out, seen = _paced(monkeypatch, ("a.boarders.com.br", "b.x"))
+    assert out == "opened" and seen[1] == (f"{B} https://b.x q {HX}", "off")
+
+
+def test_boarders_wait_is_kept_when_nothing_else_or_already_opened(monkeypatch):
+    assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.boarders.com.br"))[1]) == 1
+    assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.x"), FORK_BOARDERS_WAIT="on")[1]) == 1
+    for r in ({"outcome": "paced", "detail": "daily pace"}, {"outcome": "paced", "detail": "boarders", "opened": 1},
+              {"outcome": "opened", "detail": "boarders"}):
+        assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.x"), r)[1]) == 1

@@ -48,6 +48,14 @@ def offer_balance(bal, mult, reserve, keep=Decimal(5), tip=Decimal(0)):
     return bal if best <= 0 else min(bal, reserve + CORE_OPEN_PER_MULT * mult + best)
 
 
+def long_note():
+    """28/12: gia tri THAT cua cac bien quyet dinh kenh dai (bien repo co the de len mac dinh trong yml)."""
+    e = os.environ.get
+    return "luot " + " / ".join(f"{k} {e('FLOP_DIRECT_' + v) or '-'}" for k, v in (
+        ("co ban", "TURNS"), ("nhanh", "FAST_TURNS"), ("han luot", "RUN_BUDGET_SEC"), ("cho", "TIMEOUT_SEC"),
+        ("khoa", "MAX_DURATION_SEC")))
+
+
 def balance_guard(fn, fee_fn, per_mult):
     def balance(addr):
         b = fn(addr)
@@ -65,7 +73,7 @@ def balance_guard(fn, fee_fn, per_mult):
         except Exception:
             return b
         if out < real:
-            print(f"::notice title=fork so du::vi {real:.2f} FLOP -> bao loi {out:.2f} de sau khi mo kenh vi van >= 5")
+            print(f"::notice title=fork so du::vi {real:.2f} FLOP -> bao loi {out:.2f} de sau khi mo kenh vi van >= 5; {long_note()}")
             return float(out)
         return b
     return balance
