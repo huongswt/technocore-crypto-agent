@@ -2,6 +2,7 @@
 
 Moi doan tu kiem: khong tim thay cho va, hoac va xong ma file khong bien dich duoc, thi bo qua va canh bao — khong bao gio
 lam sap bot (11/12: loi rieng doi cau truc, doan va cu gay loi cu phap nen 3 luot lien that bai)."""
+import ast
 import sys
 
 D, A = "flop_direct.py", "agent_cron.py"
@@ -70,7 +71,26 @@ if _fa is not None:
     # Duoi 4 -> dat 4 de loi tu dung voi ly do "so du thap" (khong mo phien vun).
     max_flop = format(max(Decimal(os.environ.get("FORK_MIN_SESSION") or "1"), min(Decimal(str(max_flop)), _fe)), "f")
 '''
-patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)])
+
+
+def _after_max_flop(src):
+    """27/12 loi rieng doi dong gan `max_flop ... = cfg["max_flop"]`: tim bang cu phap; [] neu khong co DUNG mot cho."""
+    try:
+        hits = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign)
+                and any(isinstance(x, ast.Name) and x.id == "max_flop" for t in n.targets for x in ast.walk(t))
+                and any(isinstance(x, ast.Subscript) and isinstance(x.value, ast.Name) and x.value.id == "cfg"
+                        and isinstance(x.slice, ast.Constant) and x.slice.value == "max_flop" for x in ast.walk(n.value))]
+    except SyntaxError:
+        return []
+    if len(hits) != 1:
+        return []
+    old = "".join(src.splitlines(True)[hits[0].lineno - 1:hits[0].end_lineno])
+    ind = old[:len(old) - len(old.lstrip())]
+    return [(old, old + "".join(ind + x + "\n" for x in _c.strip("\n").split("\n")), 1)]
+
+
+_v = _after_max_flop(open(D, encoding="utf-8").read())
+patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)], *([_v] if _v else []))
 
 # 13/12: tran phi co dinh 0.3 FLOP lam bot dung tu 15:00 12/12 (he so phi 63-95x -> phi mo ~0.7 FLOP). Voucher = tien coc,
 # nen phi chi can nho so voi coc: cho mo khi phi <= 10% tien coc cua MOT phien (= het so du kha dung).

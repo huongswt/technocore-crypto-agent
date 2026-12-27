@@ -124,6 +124,15 @@ def free_slots(cap, rate, raw, block):
     return (c - held) // r, c // r
 
 
+_SAID = set()
+
+
+def _note(log, msg):
+    """GitHub chi giu 10 notice moi buoc: cung mot dong lap lai thi chi ghi vao log thuong."""
+    log(("[fork chain] " if msg in _SAID else "::notice title=fork chain::") + msg)
+    _SAID.add(msg)
+
+
 def usable(miner, rows, call=rpc, log=print):
     """`rows` tru cac offer da bi dung; [] neu miner con < MIN_FREE cho. Khong doc duoc -> tra nguyen `rows`."""
     try:
@@ -136,11 +145,11 @@ def usable(miner, rows, call=rpc, log=print):
         got = dict((call("state_queryStorageAt", [ks + [kr, kc, kg]]) or [])[0]["changes"])
         free, total = free_slots(got.get(kc), got.get(kg), got[kr], head(call))
         if free < MIN_FREE:
-            log(f"::notice title=fork chain::bo miner {miner[:8]}: chi con {max(0, free)}/{total} cho tren chain")
+            _note(log, f"bo miner {miner[:8]}: chi con {max(0, free)}/{total} cho tren chain")
             return []
         out = [r for r, k in zip(rows, ks) if not got[k]]
         if len(out) < len(rows):
-            log(f"::notice title=fork chain::miner {miner[:8]}: bo {len(rows) - len(out)}/{len(rows)} offer da bi nguoi khac dung")
+            _note(log, f"miner {miner[:8]}: bo {len(rows) - len(out)}/{len(rows)} offer da bi nguoi khac dung")
         return out
     except Exception as e:
         log(f"[fork chain] {miner[:8]}: khong kiem duoc ({type(e).__name__}) -> giu nhu cu")

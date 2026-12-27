@@ -141,7 +141,15 @@ def test_wrap_reports_cleans_up_and_survives_errors():
         return 0, "ok", ""
     run = g.wrap(once, out.append)
     assert run(SDK, {}, 5) == (0, "ok", "") and run(SDK, {}, 5)[0] == 0
-    assert out == ["::notice title=fork guard::gui, offer con tot (90 ms, global)",
-                   "::notice title=fork guard::nap global; nap node v22; khong thay lenh mo nao di qua"]
+    assert out == ["::warning title=fork guard::gui, offer con tot (90 ms, global)",
+                   "::warning title=fork guard::nap global; nap node v22; khong thay lenh mo nao di qua"]
     assert not any(os.path.exists(d) for d in dirs)
     assert g.wrap(lambda *a: 1, out.append)(None, {}, 5) == 1
+
+
+def test_chain_note_is_a_notice_only_once():
+    import fork_chain_check as fc
+    out = []
+    fc._note(out.append, "bo miner thu-lap")
+    fc._note(out.append, "bo miner thu-lap")
+    assert out == ["::notice title=fork chain::bo miner thu-lap", "[fork chain] bo miner thu-lap"]

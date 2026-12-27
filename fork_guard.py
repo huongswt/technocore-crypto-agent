@@ -2,6 +2,7 @@
 
 Boc ham `_run` cua flop_direct: moi lenh `docker run` tru `keys import`. Gan them thu muc RIENG vao /forkguard (27/12: lenh
 SDK nhieu luot khong gan /work nen ban dau bi bo qua im lang) va them NODE_OPTIONS=--require=/forkguard/fork_guard.cjs.
+In o muc warning: GitHub chi giu 10 notice moi buoc, thong bao khac da chiem het (27/12).
 Loi gi cung chay lenh goc. Tat: FORK_GUARD=off.
 """
 import os
@@ -50,9 +51,9 @@ def report(logf, log=print):
         return
     sent = [x for x in rows if not x.startswith("nap ")]
     if sent:
-        log("::notice title=fork guard::" + " | ".join(sent[:6]))
+        log("::warning title=fork guard::" + " | ".join(sent[:6]))
     else:
-        log(f"::notice title=fork guard::{'; '.join(rows[:4]) if rows else 'khong nap duoc vao CLI'}; khong thay lenh mo nao di qua")
+        log(f"::warning title=fork guard::{'; '.join(rows[:4]) if rows else 'khong nap duoc vao CLI'}; khong thay lenh mo nao di qua")
 
 
 def wrap(once, log=print):
@@ -61,7 +62,7 @@ def wrap(once, log=print):
         try:
             cmd, logf, why = prepare(cmd)
             if why:
-                log(f"::notice title=fork guard::bo qua: {why}")
+                log(f"::warning title=fork guard::bo qua: {why}")
         except Exception as e:
             log(f"[fork guard] bo qua ({type(e).__name__})")
         try:
