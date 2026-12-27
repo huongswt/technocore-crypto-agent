@@ -37,7 +37,9 @@ patch("canh phi", D, [("if high and (now - since < wait_max or recent_ok) and wa
 # 12/12: ban goc doi tran thanh hang DIRECT_BUDGET_MAX_SEC = 2400.0 (#387), 13/12 len 2700.0 (#392); fork giu 4500 s
 # (timeout job 80 phut).
 # 21/12 ban goc len 3000.0 (#413), 22/12 len 3400.0 (#415), 27/12 len dung 4500.0 (#457, timeout job 90 phut): giu nguyen.
-patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 4500.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
+# 27/12 len 6300.0 (#458, timeout job 120 phut): giu nguyen, luot cua fork van theo FORK_RUN_BUDGET_SEC (4300).
+patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 6300.0\n", "DIRECT_BUDGET_MAX_SEC = 6300.0\n", 1)],
+      [("DIRECT_BUDGET_MAX_SEC = 4500.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 3400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 3000.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 2700.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
@@ -551,6 +553,31 @@ patch("thanh cong thi go cau dao", D, [
      '    if g.get("wait_why") == "fail breaker" and (not g.get("fail_run") or int(g.get("wait_until") or 0) > now + FAIL_BREAKER_HOLD_SEC\n', 1)])
 # 24/12 chu vi "coc theo miner": coc = minEscrow cua offer; san 0.5 vi faucet chi cho xin tiep khi da chi >= 0.5 tu lan nhan truoc.
 patch("san coc 0.5", D, [('"min_escrow": Decimal(esc),', '"min_escrow": max(Decimal(esc), Decimal("0.5")),', 1)])
+# 27/12 11:15: miner doi 0.1 bi bo oan ("minEscrow 0.5 > escrow 0.1"): loi lay coc tu choose_escrow (0.1), luc kiem lai lay tu
+# pick_offer (san 0.5). Dat san ngay o choose_escrow -> moi noi cung mot so.
+_FL = '''
+
+# --- fork: san coc 0.5 o choose_escrow ---
+def _fork_floor_wrap(_orig):
+    def choose(*a, **kw):
+        r = _orig(*a, **kw)
+        try:
+            if r[0] is not None and Decimal(str(r[0])) < Decimal("0.5"):
+                return ("0.5", "escrow theo offer, san 0.5 FLOP") + tuple(r[2:])
+        except (ArithmeticError, TypeError, IndexError):
+            pass
+        return r
+    return choose
+
+
+choose_escrow = _fork_floor_wrap(choose_escrow)
+'''
+_d = open(D, encoding="utf-8").read()
+if "def choose_escrow(" in _d and "Decimal" in _d and "_fork_floor_wrap" not in _d:
+    open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _FL)
+    print("fork patch: san coc choose_escrow applied")
+elif "_fork_floor_wrap" not in _d:
+    print("::warning title=Fork patch::san coc choose_escrow: khong thay ham — bo qua")
 # 24/12: vi it tien ma gap miner doi coc cao hon so du -> loi `break` ca luot, khong thu miner re hon dung sau. Bo qua rieng
 # miner do trong luot nay; het miner thi van bao low_balance nhu cu.
 _dear = [
