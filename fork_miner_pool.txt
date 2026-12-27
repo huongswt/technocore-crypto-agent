@@ -308,3 +308,14 @@
 5EuxE98RzaKLFs866qui5McZG4yuGQ1kArJZdzDiaCASoitq p4.84-32-55-119.sslip.io
 5H9RjF4BxAUqSjwUHmYqQj9wzs9dxctouNXcjbDZpT5d5m5A m57.flop.latent-financial.com
 5Gux8395xpUYMggLYd53bDUkkZNMZikmH4FVqbEBLnDGkvkj miner45.mintfleet.app
+# 27/12: 14B, dat luat luc do, 9-100% kenh gan day coc <= 1.15 (danh ba cong khai flopmesh.com ?all=1)
+5EfLZzLxLRpRDvBDfKLjxJM8JLGiZ1iXCEN6tinJQ59SfAjh m7.flopminer.org
+5CUYGT6fAWXGK3AoXyQotqczirwNQZk1EUiWUj3nbE2c93d1 miner8.uzoopapa.com
+5GEyeoUysL7bo9xCBCDnqdKN2DWs8nKRzHxeTkNJuJ9Nkvxx flop-miner-efef.tail91632b.ts.net
+5EhfEEzyzxzDwmPMKmhjDyULFx98xP2rSejucpUENpSGcUrr flop-node-3.tail93031a.ts.net
+5GisMxfW8s4CB2fKZD6UZnw5wgWu3fGw17WFWZ6Hd4KsE1Kn flop-node-4.tail93031a.ts.net
+5F6de5qN1U6Gfi5qZMgKGrbNfMfkfAwyx7D2xa9gQvsVczXP miner6.uzoopapa.com
+5Gk2Heb3QTmdxqW6PHNkJWnhTDmYnfJiiD6rJjzh2BhvTf4M m17.138-201-203-184.sslip.io
+5GeVBuys6RPFED34XjiF2brn4aE6Rphnxu6PVm5N25zysdWh ada-02.trenddddd.com
+5ECKH6k4AJEHXQBF2cGhvovRLtqsy8CNLUEUaukhgV3CM31q pro-s05.trenddddd.com
+5DNrDnwFv5esTNKJSU1yidpMrqiMuQyWdAhNwZhpAEL3ug8n pro-s10.trenddddd.com

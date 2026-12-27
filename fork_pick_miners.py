@@ -265,7 +265,7 @@ def flopmesh_miners(get_json=None):
     """{ss58: {endpoint, model, ready, slots, latency, minEscrow}} tu FLOPMesh /api/miners (cong khai); loi -> {}."""
     get_json = get_json or (lambda u: requests.get(u, timeout=10, headers={"User-Agent": "technocore-fork"}).json())
     try:
-        d = get_json(f"{FLOPMESH}/api/miners").get("data") or []
+        d = get_json(f"{FLOPMESH}/api/miners?all=1").get("data") or []   # 27/12: khong co all=1 chi tra 101/2369 miner
     except Exception:
         return {}
     out = {}
@@ -276,6 +276,28 @@ def flopmesh_miners(get_json=None):
                   "ready": bool(m.get("ready")) and not m.get("gasPaused"), "slots": int(m.get("capacity_free_slots") or 0),
                   "latency": float(m.get("latencyMs") or 9e9), "minEscrow": float(m.get("minEscrowFlop") or 0)}
     return out
+
+
+EXTRA_MAX = int(os.environ.get("FORK_POOL_EXTRA") or 80)
+HOST = re.compile(r"(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)+")       # chi ten mien, khong IP / cong / duong dan
+
+
+def directory_extra(pool_lines, mesh=None, cap=None):
+    """27/12: khong mo duoc kenh nao 08:30-14:30 du vi 21 FLOP: kho tinh chi co 41/100 miner dang nhan coc <= 1.15 FLOP.
+    Them (khong thay) vao kho cac miner 14B trong danh ba cong khai FLOPMesh dang ready va doi coc <= tran, con nhieu cho truoc.
+    Chi mo rong noi TIM: moi miner van qua het live() + luat PAID / cap / model nhu miner trong kho; loi bot con kiem
+    endpoint dung khoa cua miner. Danh ba loi -> [] (chay kho nhu cu)."""
+    cap = float(os.environ.get("FLOP_DIRECT_MAX_FLOP") or 1) if cap is None else cap
+    have = {l.split()[0] for l in pool_lines if l.split()}
+    mesh = flopmesh_miners() if mesh is None else mesh
+    out = []
+    for a, m in mesh.items():
+        host = m["endpoint"][8:].lower()
+        if (a in have or not m["ready"] or not 0 < m["minEscrow"] <= cap + 1e-9 or not HOST.fullmatch(host)
+                or model_size(f"x x {m['model']}") < MIN_MODEL_B or any(x in m["model"] for x in EXCLUDE_MODELS)):
+            continue
+        out.append((-m["slots"], m["minEscrow"], f"{a} {host}"))
+    return [l for _, _, l in sorted(out)[:EXTRA_MAX]]
 
 
 def fallback_pick(pool_lines, snap=None, mesh=None, live_fn=None, now=None):
@@ -334,8 +356,13 @@ def main():
         return
     pool = [l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_miner_pool.txt"), encoding="utf-8")
             if l.strip() and not l.startswith("#")]
+    extra = directory_extra(pool)
     with ThreadPoolExecutor(24) as ex:
-        got = [x for x in ex.map(score, pool) if x]
+        got = [x for x in ex.map(score, pool + extra) if x]
+    if extra:
+        new = {l.split()[0] for l in extra}
+        ok = [e.split()[1][8:] for _, _, e in got if e.split()[0] in new]
+        print(f"::notice::fork pick: them {len(extra)} miner coc thap tu danh ba, {len(ok)} dat luat" + (": " + ", ".join(ok[:8]) if ok else ""))
     # 17/12: voucher = aggregateGn x 2e-8, Gn ~ 2 x so tham so model x token -> cung coc 2 FLOP, miner 14B cho ~3.5x
     # voucher so voi 4B. Moi miner trong `got` da dat luat chat (>= 90% PAID) -> uu tien model LON truoc, roi ti le PAID.
     # 18/12 chu vi: nhom uu tien tu fork_rank_miners.py (moi 4 gio, >= 1000 phien/24h, >= 80% agent khac nhau, xep Gn/gio).

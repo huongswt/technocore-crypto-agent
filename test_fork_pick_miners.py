@@ -42,3 +42,33 @@ def test_failed_for_us_repeat_offender_24h():
     rows = [own("lap", "LOCKED", 17), own("lap", "LOCKED", 29), own("lap_cu", "LOCKED", 25), own("lap_cu", "LOCKED", 30),
             own("xa", "LOCKED", 17), own("xa", "LOCKED", 80), {"miner": "hong"}]
     assert p.failed_for_us(rows, NOW) == {"lap"}
+
+
+def _dir(**kw):
+    return {"endpoint": "https://m7.example.org", "model": "qwen/qwen3-14b", "ready": True, "slots": 1, "latency": 1.0,
+            "minEscrow": 1.0, **kw}
+
+
+def test_directory_extra_adds_only_cheap_ready_14b_miners_outside_pool():
+    mesh = {"A": _dir(), "B": _dir(minEscrow=8.6), "C": _dir(ready=False), "D": _dir(model="qwen/qwen3-8b"),
+            "E": _dir(model="qwen/qwen3-32b"), "F": _dir(minEscrow=0.0), "G": _dir(endpoint="https://1.2.3.4"),
+            "H": _dir(endpoint="https://x.org:8443"), "I": _dir(endpoint="https://x.org/a"), "P": _dir(),
+            "Z": _dir(slots=4, minEscrow=1.15)}
+    assert p.directory_extra(["P m1.example.org"], mesh=mesh, cap=1.15) == ["Z m7.example.org", "A m7.example.org"]
+
+
+def test_directory_extra_empty_when_directory_fails(monkeypatch):
+    monkeypatch.setattr(p, "flopmesh_miners", lambda: {})
+    assert p.directory_extra(["P m1.example.org"], cap=1.15) == []
+
+
+def test_flopmesh_directory_reads_the_full_list():
+    seen = []
+    p.flopmesh_miners(get_json=lambda u: seen.append(u) or {"data": []})
+    assert seen == ["https://flopmesh.com/api/miners?all=1"]
+
+
+def test_pool_has_no_duplicate_miners():
+    rows = [l.split()[0] for l in open(p.os.path.join(p.os.path.dirname(p.os.path.abspath(p.__file__)), "fork_miner_pool.txt"),
+                                       encoding="utf-8") if l.strip() and not l.startswith("#")]
+    assert len(rows) == len(set(rows))
