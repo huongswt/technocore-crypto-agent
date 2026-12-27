@@ -557,7 +557,7 @@ jobs:
           FLOP_DIRECT_SALVAGE: ${{ vars.FLOP_DIRECT_SALVAGE || 'on' }}  # chu vi 26/12
           # Tip (FLOP) kèm mỗi lệnh mở kênh để vào khối khi mạng nghẽn; không hoàn lại. Trống/0 = tắt, trần cứng 0.5.
           FLOP_DIRECT_OPEN_TIP: ${{ vars.FLOP_DIRECT_OPEN_TIP || '0.15' }}  # chu vi 24/12 08:39: 'nang tip len 0.15' (mang nghen, lenh khong tip bi loai)
-          FLOP_DIRECT_FAST_TURNS: ${{ vars.FLOP_DIRECT_FAST_TURNS || 'long12' }}  # chu vi 26/12: 12 luot voi miner nhanh + offer dai, con lai 8
+          FLOP_DIRECT_FAST_TURNS: ${{ vars.FLOP_DIRECT_FAST_TURNS || 'long30' }}  # chu vi 27/12: 30 luot voi miner nhanh + offer dai (2400 khoi), con lai 8
           FLOP_DIRECT_GATEWAY_URL: ${{ vars.FLOP_DIRECT_GATEWAY_URL }}
           # Ngữ cảnh nối liền giữa các lượt (lõi private): on/off, token trả lời mỗi lượt.
           FLOP_DIRECT_TURN_HISTORY: ${{ vars.FLOP_DIRECT_TURN_HISTORY || 'on' }}
@@ -592,11 +592,11 @@ jobs:
           FLOP_DIRECT_FAIL_BREAKER: ${{ vars.FLOP_DIRECT_FAIL_BREAKER || '8' }}
           # Hạn riêng của bước mua trực tiếp (giây từ đầu lượt, mặc định 1020, trần 1080): phiên phải sống quá
           # maxDuration của kênh để SDK tự thu hồi kênh hỏng.
-          FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '4300' }}  # fork 22/12: kenh 15 luot; job timeout 80 phut
+          FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '6300' }}  # chu vi 27/12: kenh 30 luot ~60 phut; job timeout 120 phut
           FLOP_DIRECT_PACE_WINDOW_H: ${{ vars.FLOP_DIRECT_PACE_WINDOW_H }}
           FLOP_DIRECT_PACE_JITTER_PCT: ${{ vars.FLOP_DIRECT_PACE_JITTER_PCT }}
           # Fork 22/12: kenh chi chot khi da troi >= G_n / cap khoi (~1,53 s/khoi); offer cho toi 1200 KHOI (~31 phut).
-          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '2600' }}
+          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '3650' }}
           # offer (mặc định) = chỉ dùng offer có chữ ký của miner. auto/force có thể mở kênh cưỡng bức (khoá
           # FLOP tới hạn nếu miner không xác nhận) -> cần thêm FLOP_DIRECT_ALLOW_FORCE=on.
           FLOP_DIRECT_VIA: ${{ vars.FLOP_DIRECT_VIA }}

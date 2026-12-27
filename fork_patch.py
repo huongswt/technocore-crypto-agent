@@ -2,7 +2,6 @@
 
 Moi doan tu kiem: khong tim thay cho va, hoac va xong ma file khong bien dich duoc, thi bo qua va canh bao — khong bao gio
 lam sap bot (11/12: loi rieng doi cau truc, doan va cu gay loi cu phap nen 3 luot lien that bai)."""
-import ast
 import sys
 
 D, A = "flop_direct.py", "agent_cron.py"
@@ -37,7 +36,7 @@ patch("canh phi", D, [("if high and (now - since < wait_max or recent_ok) and wa
 # 12/12: ban goc doi tran thanh hang DIRECT_BUDGET_MAX_SEC = 2400.0 (#387), 13/12 len 2700.0 (#392); fork giu 4500 s
 # (timeout job 80 phut).
 # 21/12 ban goc len 3000.0 (#413), 22/12 len 3400.0 (#415), 27/12 len dung 4500.0 (#457, timeout job 90 phut): giu nguyen.
-# 27/12 len 6300.0 (#458, timeout job 120 phut): giu nguyen, luot cua fork van theo FORK_RUN_BUDGET_SEC (4300).
+# 27/12 len 6300.0 (#458, timeout job 120 phut): giu nguyen, luot cua fork van theo FORK_RUN_BUDGET_SEC (6300).
 patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 6300.0\n", "DIRECT_BUDGET_MAX_SEC = 6300.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 4500.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 3400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
@@ -58,41 +57,6 @@ patch("fork_prompts.txt", A, [(_n, '    raw = [p.strip() for p in open("fork_pro
                                    'if p.strip() and not p.startswith("#")] if os.path.exists("fork_prompts.txt") else []\n'
                                    '    raw = raw or [p.strip() for p in os.environ.get("FLOP_GATEWAY_PROMPTS", "").split("|") if p.strip()]', 1),
                               ("raw[:200]", "raw[:1000]", 2)])
-
-# 12/12: voucher = tien coc cua phien PAID, faucet tra 2 x so da chi -> vi hieu qua nhat coc gan het so du roi xin lai
-# (10 -> 20 -> 39 -> 78 -> 155 -> 309). 13/12 chu vi chot lam theo: dat HET so du kha dung vao MOT phien (tran 200). Van chiu HARD_MAX_FLOP (200) va FLOP_DIRECT_FEE_RESERVE cua ban goc.
-_L = 'max_flop, tokens, plan = cfg["max_flop"], cfg["max_tokens"], None\n'
-_i = next((x[:len(x) - len(x.lstrip())] for x in open(D, encoding="utf-8") if x.lstrip() == _L), "")
-_c = '''try:
-    _fa = avail() if max_flop is not None else None
-except NameError:
-    _fa = None
-if _fa is not None:
-    _fe = _fa.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    # 15/12 chu vi chot: coc = so du - 5 - phi mo - phi lay lai (da tru trong FEE_RESERVE), toi da 400, toi thieu 4.
-    # Duoi 4 -> dat 4 de loi tu dung voi ly do "so du thap" (khong mo phien vun).
-    max_flop = format(max(Decimal(os.environ.get("FORK_MIN_SESSION") or "1"), min(Decimal(str(max_flop)), _fe)), "f")
-'''
-
-
-def _after_max_flop(src):
-    """27/12 loi rieng doi dong gan `max_flop ... = cfg["max_flop"]`: tim bang cu phap; [] neu khong co DUNG mot cho."""
-    try:
-        hits = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign)
-                and any(isinstance(x, ast.Name) and x.id == "max_flop" for t in n.targets for x in ast.walk(t))
-                and any(isinstance(x, ast.Subscript) and isinstance(x.value, ast.Name) and x.value.id == "cfg"
-                        and isinstance(x.slice, ast.Constant) and x.slice.value == "max_flop" for x in ast.walk(n.value))]
-    except SyntaxError:
-        return []
-    if len(hits) != 1:
-        return []
-    old = "".join(src.splitlines(True)[hits[0].lineno - 1:hits[0].end_lineno])
-    ind = old[:len(old) - len(old.lstrip())]
-    return [(old, old + "".join(ind + x + "\n" for x in _c.strip("\n").split("\n")), 1)]
-
-
-_v = _after_max_flop(open(D, encoding="utf-8").read())
-patch("coc het so du", D, [(_i + _L, _i + _L + "".join(_i + x + "\n" for x in _c.strip("\n").split("\n")), 1)], *([_v] if _v else []))
 
 # 13/12: tran phi co dinh 0.3 FLOP lam bot dung tu 15:00 12/12 (he so phi 63-95x -> phi mo ~0.7 FLOP). Voucher = tien coc,
 # nen phi chi can nho so voi coc: cho mo khi phi <= 10% tien coc cua MOT phien (= het so du kha dung).
@@ -578,24 +542,6 @@ if "def choose_escrow(" in _d and "Decimal" in _d and "_fork_floor_wrap" not in 
     print("fork patch: san coc choose_escrow applied")
 elif "_fork_floor_wrap" not in _d:
     print("::warning title=Fork patch::san coc choose_escrow: khong thay ham — bo qua")
-# 24/12: vi it tien ma gap miner doi coc cao hon so du -> loi `break` ca luot, khong thu miner re hon dung sau. Bo qua rieng
-# miner do trong luot nay; het miner thi van bao low_balance nhu cu.
-_dear = [
-    ('        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n',
-     '        if m["miner"] in dear:\n            return "low_balance"\n'
-     '        if int(st.get("unknown_until") or 0) > now:\n            return "hold_unknown"\n', 1),
-    ('    def blocked(m):\n', '    dear = {}\n\n    def blocked(m):\n', 1),
-    ('                            last = ("low_balance", low_reason(info["min_escrow"]))\n                            break\n',
-     '                            last = ("low_balance", low_reason(info["min_escrow"]))\n'
-     '                            if av > 0:\n                                dear[m["miner"]] = last\n'
-     '                                continue\n                            break\n', 1),
-    ('không đủ một phiên")\n                            break\n                        if squeezed and limiter == "combined":',
-     'không đủ một phiên")\n                            dear[m["miner"]] = last\n                            continue\n'
-     '                        if squeezed and limiter == "combined":', 1),
-    ('            if pick is None:\n                if forced and',
-     '            if pick is None:\n                if dear:\n                    last = next(iter(dear.values()))\n                if forced and', 1)]
-# Loi rieng co the khac ban cong khai o hai cho cuoi (khong bat buoc) -> van va phan chinh.
-patch("vi it thi thu miner re hon", D, _dear, _dear[:3] + _dear[4:], _dear[:4], _dear[:3])
 # 22/12: CLI v0.1.848 doi khi tra INVALID_INPUT o `keys import` (03:26-03:41 mo 5 kenh, 03:50 va 04:55 loi). Nap khoa
 # khong ton FLOP nen nghi 10 phut thay 1 gio.
 patch("nghi keys import 10 phut", D, [('g.update(wait_until=now + ERROR_BACKOFF_SEC, wait_why="keys import")',

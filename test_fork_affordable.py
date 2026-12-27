@@ -34,16 +34,3 @@ def test_budget_keeps_five_flop(monkeypatch):
     assert 0.5 <= b < 7.14 - 5 - 1.17 - 0.15 + 1e-9
     monkeypatch.setattr(fm, "read_balance", lambda: None)
     assert p.escrow_budget() is None
-
-
-def test_patch_still_applies_when_optional_anchor_is_missing(tmp_path):
-    import shutil, subprocess, sys
-    for f in ("fork_patch.py", "agent_cron.py", "fork_prompts.txt", "flop_agent_claim.py"):
-        shutil.copy(f, tmp_path / f)
-    src = open("flop_direct.py", encoding="utf-8").read()
-    src = src.replace('if squeezed and limiter == "combined":', 'if limiter == "combined" and squeezed:')
-    (tmp_path / "flop_direct.py").write_text(src, encoding="utf-8")
-    out = subprocess.run([sys.executable, "-X", "utf8", "fork_patch.py"], cwd=tmp_path, capture_output=True, text=True,
-                         encoding="utf-8", stdin=subprocess.DEVNULL).stdout
-    assert "fork patch: vi it thi thu miner re hon applied" in out
-    assert "dear[m[" in (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
