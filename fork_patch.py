@@ -466,7 +466,8 @@ else:
     print("::warning title=Fork patch::cho offer: khong thay run_step / offers_fn — bo qua")
 # 28/12: long30 bat tu 20:36 27/12 ma kenh khoa 2400 khoi van dung o 8 luot. Chi in CO / KHONG, khong in ma loi rieng.
 print("::notice title=fork luot dai::loi rieng: " + ", ".join(
-    f"{w} {'co' if w in _d else 'KHONG'}" for w in ("FLOP_DIRECT_FAST_TURNS", "long12", "long30", "2400")))
+    f"{w} {'co' if w in _d else 'KHONG'}" for w in ("FLOP_DIRECT_FAST_TURNS", "long12", "long30", "2400"))
+    + "; ten gia tri dang longN: " + (" ".join(sorted(set(__import__("re").findall(r"\blong\d+\b", _d)))) or "khong co"))
 # 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho
 # trong 1000/24h) va xoa moc chi -> mat ~259 FLOP. Boc flop_agent_claim.run_step: kiem lai han muc NGAY TRUOC khi xin.
 _CG = r'''
