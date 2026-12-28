@@ -48,6 +48,55 @@ def offer_balance(bal, mult, reserve, keep=Decimal(5), tip=Decimal(0)):
     return bal if best <= 0 else min(bal, reserve + CORE_OPEN_PER_MULT * mult + best)
 
 
+def single_balance(bal, mult, reserve, top, keep=Decimal(5), tip=Decimal(0)):
+    """28/12 13:21: vi 7.92, offer_balance phong 2 kenh coc 0.45 nen bao du 0.89 -> moi offer 1 FLOP bi tu choi, du mo DUNG MOT
+    kenh thi vi van con 5.60. Tra so du de mo mot kenh coc toi `top`; None = cach thuong da du (hoac khong du ca mot kenh).
+    Chi dung khi luot bi ep con 1 phien (xem wrap)."""
+    if reserve >= 1000 or mult <= 0:
+        return None
+    one = min(top, bal - keep - OPEN_PER_MULT * mult - tip)
+    core = reserve + CORE_OPEN_PER_MULT * mult
+    out = min(bal, core + one)
+    return None if one < LOW or out <= offer_balance(bal, mult, reserve, keep, tip) else out
+
+
+ONE = {"FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1"}
+
+
+def from_offer():
+    return (os.environ.get("FLOP_DIRECT_ESCROW_FROM_OFFER") or "").strip().lower() in ("1", "on", "true", "yes")
+
+
+def _nums(fee_fn, per_mult):
+    e = os.environ.get
+    return (Decimal(str(fee_fn())) / per_mult(), Decimal(e("FLOP_DIRECT_FEE_RESERVE") or "0"), Decimal(e("FORK_KEEP_FLOP") or "5"),
+            Decimal(e("FLOP_DIRECT_MAX_FLOP") or "1.15"))
+
+
+def single_start(fn, fee_fn, per_mult):
+    """So du that neu luot nay nen mo dung 1 kenh; None = chay nhu cu (ke ca khi doc loi)."""
+    try:
+        if fee_fn is None or not from_offer():
+            return None
+        real = Decimal(str(fn(WALLET)))
+        mult, reserve, keep, top = _nums(fee_fn, per_mult)
+        return real if single_balance(real, mult, reserve, top, keep, open_tip()) is not None else None
+    except Exception:
+        return None
+
+
+def ready_guard(ready, fn, start):
+    """Che do 1 kenh: lenh mo hong van mat phi (~1.3 FLOP) -> vi da tut thi khong thu miner nua trong luot."""
+    def check(m):
+        try:
+            if Decimal(str(fn(WALLET))) < start - Decimal("0.3"):
+                return "vi vua tra phi mo, giu >= 5 FLOP"
+        except Exception:
+            pass
+        return ready(m)
+    return check
+
+
 def long_note():
     """28/12: gia tri THAT cua cac bien quyet dinh kenh dai (bien repo co the de len mac dinh trong yml)."""
     e = os.environ.get
@@ -56,20 +105,19 @@ def long_note():
         ("khoa", "MAX_DURATION_SEC")))
 
 
-def balance_guard(fn, fee_fn, per_mult):
+def balance_guard(fn, fee_fn, per_mult, single=False):
     def balance(addr):
         b = fn(addr)
         try:
             if b is None or fee_fn is None:
                 return b
             real = Decimal(str(b))
-            mult = Decimal(str(fee_fn())) / per_mult()
-            reserve = Decimal(os.environ.get("FLOP_DIRECT_FEE_RESERVE") or "0")
-            keep = Decimal(os.environ.get("FORK_KEEP_FLOP") or "5")
-            if (os.environ.get("FLOP_DIRECT_ESCROW_FROM_OFFER") or "").strip().lower() in ("1", "on", "true", "yes"):
-                out = offer_balance(real, mult, reserve, keep, open_tip())
+            mult, reserve, keep, top = _nums(fee_fn, per_mult)
+            if from_offer():
+                one = single_balance(real, mult, reserve, top, keep, open_tip()) if single else None
+                out = offer_balance(real, mult, reserve, keep, open_tip()) if one is None else one
             else:
-                out = cap_balance(real, mult, reserve, Decimal(os.environ.get("FLOP_DIRECT_MAX_FLOP") or "1.15"), keep, open_tip())
+                out = cap_balance(real, mult, reserve, top, keep, open_tip())
         except Exception:
             return b
         if out < real:
@@ -115,9 +163,21 @@ def fetch_guard(fn, rows_fn=list_rows):
 
 def wrap(orig, per_mult):
     def run_step(state, *a, **kw):
-        if kw.get("balance_fn"):
-            kw["balance_fn"] = balance_guard(kw["balance_fn"], kw.get("fee_fn"), per_mult)
+        fn, start, old = kw.get("balance_fn"), None, {}
+        if fn:
+            start = single_start(fn, kw.get("fee_fn"), per_mult)
+            kw["balance_fn"] = balance_guard(fn, kw.get("fee_fn"), per_mult, start is not None)
         if kw.get("fetch_channel") and kw.get("network") == "testnet":
             kw["fetch_channel"] = fetch_guard(kw["fetch_channel"])
-        return orig(state, *a, **kw)
+        if start is not None:
+            print(f"::notice title=fork mot kenh::vi {start:.2f} FLOP chi du 1 kenh -> luot nay mo toi da 1, vi van >= 5")
+            if kw.get("ready_fn"):
+                kw["ready_fn"] = ready_guard(kw["ready_fn"], fn, start)
+            old = {k: os.environ.get(k) for k in ONE}
+            os.environ.update(ONE)
+        try:
+            return orig(state, *a, **kw)
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     return run_step

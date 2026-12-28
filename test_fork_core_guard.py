@@ -126,3 +126,61 @@ def test_guard_uses_offer_mode_from_env(monkeypatch):
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("FORK_KEEP_FLOP", raising=False)
     assert g.balance_guard(lambda a: 9.61, lambda: D(1), lambda: D("0.01"))("x") == pytest.approx(float(g.offer_balance(D("9.61"), M, R, tip=D("0.15"))))
+
+
+def _offer_env(monkeypatch):
+    for k, v in (("FLOP_DIRECT_FEE_RESERVE", "5.39"), ("FLOP_DIRECT_MAX_FLOP", "1.15"), ("FLOP_DIRECT_OPEN_TIP", "0.15"),
+                 ("FLOP_DIRECT_ESCROW_FROM_OFFER", "on"), ("FLOP_DIRECT_MAX_PER_RUN", "8"), ("FLOP_DIRECT_PARALLEL", "2")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("FORK_KEEP_FLOP", raising=False)
+
+
+def test_one_channel_mode_takes_a_1_flop_offer_at_7_92(monkeypatch):
+    """28/12 13:21: vi 7.92 chi bao du 0.89 -> khong mo duoc offer 1 FLOP."""
+    _offer_env(monkeypatch)
+    import os
+    seen = {}
+
+    def core(state, **kw):
+        seen.update(avail=D(str(kw["balance_fn"]("x"))) - R - D("0.99"), env=[os.environ[k] for k in g.ONE])
+        return "r"
+    run = lambda b: g.wrap(core, lambda: D("0.01"))({}, network="testnet", balance_fn=lambda a: b, fee_fn=lambda: D(1))
+    assert run(7.92) == "r" and seen["avail"] == pytest.approx(D("1.15"), abs=D("0.001")) and seen["env"] == ["1", "1"]
+    assert [os.environ[k] for k in g.ONE] == ["8", "2"]
+    run(12.55)                                           # du nhieu kenh: nhu cu
+    assert seen["env"] == ["8", "2"]
+    run(5.6)                                             # khong du kenh nao: nhu cu, loi tu chan
+    assert seen["env"] == ["8", "2"] and seen["avail"] < 0
+
+
+@pytest.mark.parametrize("cents", range(500, 1300, 7))
+def test_one_channel_mode_keeps_wallet_above_5(cents):
+    b, t, core = D(cents) / 100, D("0.15"), R + D("0.99")
+    x = g.single_balance(b, M, R, D("1.15"), tip=t)
+    if x is not None:
+        assert D("0.45") <= x - core <= D("1.15") and x <= b
+        assert b - (x - core) - D("1.17") - t >= 5
+        assert x > g.offer_balance(b, M, R, tip=t)
+    assert g.single_balance(b, M, D(1000000), D("1.15"), tip=t) is None
+
+
+def test_one_channel_mode_stops_after_a_failed_open_cost_the_fee(monkeypatch):
+    _offer_env(monkeypatch)
+    bal, asked = [7.92], []
+
+    def core(state, **kw):
+        first = kw["ready_fn"]("m1")
+        bal[0] = 6.6                                     # lenh mo hong, mat phi
+        return first, kw["ready_fn"]("m2")
+    a, b = g.wrap(core, lambda: D("0.01"))({}, network="testnet", balance_fn=lambda a: bal[0], fee_fn=lambda: D(1),
+                                          ready_fn=lambda m: asked.append(m) or "")
+    assert a == "" and ">= 5" in b and asked == ["m1"]
+
+
+def test_one_channel_mode_read_error_runs_as_before(monkeypatch):
+    _offer_env(monkeypatch)
+    import os
+
+    def bad(a):
+        raise OSError
+    assert g.wrap(lambda st, **k: os.environ["FLOP_DIRECT_PARALLEL"], lambda: D("0.01"))({}, balance_fn=bad, fee_fn=lambda: D(1)) == "2"
