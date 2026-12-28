@@ -80,6 +80,6 @@ def test_saved_fails_do_not_count_twice_and_survive_a_broken_file():
 
 def test_reason_blocks_only_the_failed_miner(monkeypatch):
     monkeypatch.setattr(fs, "fetch", lambda m, get=None: [{}])
-    monkeypatch.setattr(fs, "judge", lambda rows, now: (1.0, ""))
+    monkeypatch.setattr(fs, "judge", lambda rows, now, *a: (1.0, ""))
     monkeypatch.setattr(fs, "own_open_fails", lambda: {A: "hong"})
     assert fs.reason(A) == "hong" and fs.reason(B) == ""

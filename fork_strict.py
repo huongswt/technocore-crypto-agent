@@ -184,24 +184,53 @@ def fallback_ok():
     return {x.strip() for x in (os.environ.get("FORK_STRICT_FALLBACK_OK") or "").split(",") if x.strip()}
 
 
-def reason(miner, get=None):
+# 28/12 chu vi "Ha xuong 70%": rieng nhom fork_long_group.txt, va CHI khi mo phien nhieu luot (>= 12 luot); phien 8 luot va miner
+# ngoai nhom van can 80%. Luat het han / PAID gan day / cap giu nguyen. Sau 10 kenh cua vi o nhom nay ma < 50% PAID -> tu ve 80%.
+GROUP_RATE = float(os.environ.get("FORK_GROUP_MIN_RATE") or 0.70)
+GROUP_SINCE_MS = 1_798_426_800_000     # 28/12/2026 03:00Z: chi dem kenh mo tu luc bat luat nay
+GROUP_TRIAL, GROUP_KEEP = 10, 0.5
+
+
+def group_ok(rows, group, now_ms):
+    """False khi vi da co >= GROUP_TRIAL kenh xong o nhom (tu GROUP_SINCE_MS) ma duoi GROUP_KEEP da PAID."""
+    mine = [r for r in rows or [] if r.get("miner") in group and _ms(r, "openedAt") >= GROUP_SINCE_MS]
+    done = [r for r in expire_overdue(mine, now_ms) if _completed(r)]
+    return len(done) < GROUP_TRIAL or sum(map(_paid, done)) / len(done) >= GROUP_KEEP
+
+
+def floor_rate(miner, turns=None):
+    """Muc PAID toi thieu cua miner cho phien `turns` luot (mac dinh: FLOP_DIRECT_TURNS dang dat)."""
+    import fork_long_group as lg
+    try:
+        turns = int(os.environ.get("FLOP_DIRECT_TURNS") or 0) if turns is None else turns
+    except ValueError:
+        turns = 0
+    if turns < lg.MIN_TURNS or GROUP_RATE >= MIN_RATE or miner not in lg.members():
+        return MIN_RATE
+    own_bad_channels()                                   # nap _chan["group_ok"] (cache CACHE_SEC giay)
+    return GROUP_RATE if _chan["group_ok"] else MIN_RATE
+
+
+def reason(miner, get=None, turns=None):
     """'' neu miner dat dieu kien 1-3 ngay luc nay (so lieu moi, cache CACHE_SEC giay), nguoc lai ly do bo."""
     now = time.time()
-    hit = _cache.get(miner)
+    floor = floor_rate(miner, turns)
+    ck = miner if floor == MIN_RATE else (miner, floor)
+    hit = _cache.get(ck)
     if hit and now - hit[0] <= CACHE_SEC:
         return hit[1]
     rows = fetch(miner, get=get)
     if rows is None and miner in fallback_ok():
         why = ""   # FLOPScan loi; bo chon da xac minh miner qua nguon du phong (lich su settle top 20 + kiem truc tiep)
     else:
-        why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000)[1]
+        why = "khong doc duoc explorer" if rows is None else judge(rows, now * 1000, floor)[1]
         if not why and rows:
             why = size_reason(rows)
     if not why:
         why = own_open_fails().get(miner, "")
     if not why and (miner in own_bad_channels() or miner in failed_for_us([r for r in rows or [] if r.get("agent") == WALLET], now * 1000)):
         why = f"vua lam hong kenh cua vi nay (nghi {BAN_H:g} gio, lap lai thi {REPEAT_BAN_H:g} gio)"
-    _cache[miner] = (now, why)
+    _cache[ck] = (now, why)
     return why
 
 
@@ -311,7 +340,7 @@ def failed_for_us(rows, now_ms):
     return {m for m, a in ages.items() if min(a) <= BAN_H or (min(a) <= REPEAT_BAN_H and sum(x <= 72 for x in a) >= 2)}
 
 
-_chan = {"at": 0.0, "v": set()}
+_chan = {"at": 0.0, "v": set(), "group_ok": True}
 
 
 def own_bad_channels(req=None, now=None):
@@ -325,6 +354,8 @@ def own_bad_channels(req=None, now=None):
             j = r.json() if r.ok else None
             if valid(j):
                 _chan["v"] = failed_for_us(j["data"], now * 1000)
+                import fork_long_group as lg
+                _chan["group_ok"] = group_ok(j["data"], set(lg.members()), now * 1000)
                 break
         except (requests.RequestException, ValueError):
             pass

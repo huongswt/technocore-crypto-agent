@@ -334,6 +334,18 @@ def _fork_rule_ok(miner):
         return True                              # khong kiem duoc -> de loi tu kiem nhu cu
 
 
+def _fork_long_ok(entry, fn, cap):
+    # 28/12 chu vi: miner nhom nhieu luot chi can 70% PAID, nhung chi khi offer cua no cho chay tu 12 luot
+    try:
+        import fork_long_group as _lg
+        import fork_strict as _fs
+        if entry[0] not in _lg.members() or _fs.reason(entry[0], turns=_lg.MIN_TURNS):
+            return False
+        return bool(_lg.plan([entry], fn, cap, float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: _fs.PACE.get(m, 0))[0])
+    except Exception:
+        return False
+
+
 def _fork_missed(r, state, before):
     # Luot vua roi chi TRUOT offer: chua goi CLI mo phien nao, khong ghi so gi -> duoc san tiep trong cung luot
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
@@ -467,7 +479,9 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                     st = held.get(_mkey(m))
                     return isinstance(st, dict) and int(st.get("wait_until") or 0) > now and "offer" not in str(st.get("wait_why") or "")
                 entries = [e for e in entries if not _held(e[0])] or entries
-                hit = _fork_wait_offer(fn, entries, cap, clock, sleep, lambda: 9e9 if dl is None else dl - clock(), ok=_fork_rule_ok)
+                byaddr = {e[0]: e for e in entries}
+                hit = _fork_wait_offer(fn, entries, cap, clock, sleep, lambda: 9e9 if dl is None else dl - clock(),
+                                       ok=lambda m: _fork_rule_ok(m) or _fork_long_ok(byaddr[m], fn, cap))
                 print(f"::notice title=fork offer::hoi vong {len(entries)} miner trong {clock() - t0:.0f} s -> "
                       + (f"{len(hit)} miner co offer <= {cap} FLOP: " + ", ".join(h[0][:8] for h in hit) if hit
                          else "chua ai co offer vua tran"))

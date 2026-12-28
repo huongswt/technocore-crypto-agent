@@ -111,6 +111,9 @@ def score(line):
     if cap0 > float(os.environ.get("FORK_CAP0_MAX") or "0.40"): return None
     mh = rows[0].get("modelHash", "")
     rate, why = fork_strict.judge(rows, time.time() * 1000)
+    if rate is None and long_ok(a, rows):
+        rate, why = fork_strict.judge(rows, time.time() * 1000, fork_strict.GROUP_RATE)
+        if rate is not None: LONG_ONLY.add(a)
     if rate is None:
         print(f"[fork pick] bo {host}: {why}"); return None
     if not re.fullmatch(r"0x[0-9a-f]{64}", mh): return None
@@ -129,6 +132,20 @@ def score(line):
     if why:
         print(f"[fork pick] bo {host}: {why}"); return None
     return rate, last_paid(rows), f"{a} https://{host} {slug} {mh}"
+
+
+LONG_ONLY = set()        # 28/12 chu vi: miner nhom nhieu luot PAID 70-80%, chi duoc mo phien >= 12 luot (loi bot kiem lai)
+
+
+def long_ok(a, rows):
+    """Miner thuoc nhom, muc 70% dang bat, va toc do that du cho >= 12 luot."""
+    lg = fork_long_group
+    try:
+        timeout = float(os.environ.get("FLOP_DIRECT_TIMEOUT_SEC") or os.environ.get("FORK_TIMEOUT_SEC") or 3650)
+        return (a in GROUP and fork_strict.floor_rate(a, lg.MIN_TURNS) < fork_strict.MIN_RATE
+                and lg.turns_for(fork_strict.pace_of(rows), 2400, timeout) >= lg.MIN_TURNS)
+    except Exception:
+        return False
 
 
 NO_OFFER = set()         # 24/12: miner chua co offer luc quet (van phai dat du luat PAID / cap / ready)
@@ -372,7 +389,8 @@ def main():
     pref = preferred()
     pref = {**{a: 900 + i for i, a in enumerate(fork_long_group.members())}, **pref}
     lg = [e.split()[1][8:] for _, _, e in got if e.split()[0] in GROUP]
-    print(f"::notice::fork pick: nhom nhieu luot: {len(lg)}/{len(GROUP)} miner dat luat luc nay" + (": " + ", ".join(lg[:8]) if lg else ""))
+    print(f"::notice::fork pick: nhom nhieu luot: {len(lg)}/{len(GROUP)} miner dat luat luc nay ({sum(e.split()[0] in LONG_ONLY for _, _, e in got)} nho muc "
+          f"{fork_strict.GROUP_RATE:.0%}, chi phien >= {fork_long_group.MIN_TURNS} luot)" + (": " + ", ".join(lg[:8]) if lg else ""))
     got.sort(key=lambda x: order_key(x, pref))
     low = [f"{e.split()[1][8:]} {ESC[e.split()[0]]:.2f}" for _, _, e in got[:8] if e.split()[0] in ESC]
     if low:
@@ -436,11 +454,11 @@ def main():
             f.write("miners=" + "; ".join(e for _, _, e in got[:TOP]) + "\n")
             # 20/12: loi o kiem truoc moi phien -- FLOPScan 503 lam fork_strict chan MOI miner ("khong doc duoc explorer")
             # du bo chon vua xac minh xong (cung luot). Cho cac miner nay qua khi FLOPScan loi; doc duoc thi van cham lai.
-            f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP]) + "\n")
+            f.write("fallback_ok=" + ",".join(e.split()[0] for _, _, e in got[:TOP] if e.split()[0] not in LONG_ONLY) + "\n")
             if offer_feed() and offer_feed() != "https://mailbox.testnet.flop.network": f.write("offer_feed=" + offer_feed() + "\n")
     # 19/12 chu vi "uu tien mo phien voi top 20": bao loi bot miner nao la uu tien (FLOP_DIRECT_PREFER_MINERS, core #42) --
     # chi cac miner top 20 DA QUA moi kiem tra o tren; bien repo FLOP_DIRECT_PREFER_MINERS (neu dat) van thang.
-    top_ok = [e.split()[0] for _, _, e in got[:TOP] if e.split()[0] in pref]
+    top_ok = [e.split()[0] for _, _, e in got[:TOP] if e.split()[0] in pref and e.split()[0] not in LONG_ONLY]
     if top_ok and out:
         with open(out, "a", encoding="utf-8") as f: f.write("prefer=" + ",".join(top_ok) + "\n")
         print("::notice::fork pick: uu tien mo phien top 20: " + ", ".join(e.split()[1][8:] for _, _, e in got[:TOP] if e.split()[0] in pref))

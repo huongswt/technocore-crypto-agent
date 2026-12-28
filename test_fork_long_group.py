@@ -97,3 +97,71 @@ def test_picker_puts_the_group_first_among_fast_miners(monkeypatch):
     monkeypatch.setattr(p, "CAP", {"a": 20000, "b": 20000, "s": 9500})
     got = [(0.9, 0, f"{x} https://{x} qwen/qwen3-14b 0x0") for x in ("s", "a", "b")]
     assert [x[2][0] for x in sorted(got, key=lambda x: p.order_key(x, {}))] == ["b", "a", "s"]
+
+
+def _hist(paid, n=50, gn=30_000_000, blocks=1000, miner=B):
+    """50 kenh hoan tat, kenh hong nam ngoai 10 kenh moi nhat."""
+    import time
+    now = time.time() * 1000
+    return [{"miner": miner, "agent": "x", "modelHash": fs.MODEL_14B, "capGflopsPerSec": 40000, "aggregateGn": str(gn),
+             "openedBlock": 1, "statusBlockNumber": 1 + blocks, "openedAt": now - (i + 1) * 6e4, "updatedAt": now - i * 6e4,
+             "status": "settled", "paymentStatus": "PAID" if i < paid else "REFUNDED"} for i in range(n)]
+
+
+def _rule(monkeypatch, rows, group=(B,), ok=True):
+    monkeypatch.setattr(g, "members", lambda path=None: list(group))
+    monkeypatch.setattr(fs, "fetch", lambda m, **k: rows)
+    monkeypatch.setattr(fs, "own_open_fails", lambda *a, **k: {})
+    monkeypatch.setattr(fs, "own_bad_channels", lambda *a, **k: set())
+    monkeypatch.setitem(fs._chan, "group_ok", ok)
+    monkeypatch.setattr(fs, "PACE", {})
+    fs._cache.clear()
+
+
+def test_seventy_percent_only_for_the_group_and_only_for_long_sessions(monkeypatch):
+    _rule(monkeypatch, _hist(36))                                  # 72%
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "8")
+    assert "72% < 80%" in fs.reason(B) and fs.reason(B, turns=12) == "" and "72%" in fs.reason(B)
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "20")
+    assert fs.reason(B) == "" and "72%" in fs.reason(A)            # A ngoai nhom
+    _rule(monkeypatch, _hist(34))
+    assert "68% < 70%" in fs.reason(B)
+    _rule(monkeypatch, _hist(36), ok=False)                        # nhom tra kem voi vi nay -> ve 80%
+    assert "72% < 80%" in fs.reason(B)
+    fs._cache.clear()
+
+
+def test_relaxed_miner_opens_long_or_not_at_all(monkeypatch):
+    for lock, want in ((2400, [("20+", "off")]), (600, [])):
+        _rule(monkeypatch, _hist(36))
+        for k, v in {"MAX_FLOP": "1.15", "TIMEOUT_SEC": "3650", "TURNS": "8", "AUTO_MINERS": "on", "MINERS": f"{B} https://b q {HX}"}.items():
+            monkeypatch.setenv("FLOP_DIRECT_" + k, v)
+        ns, opened, t = _ns(), [], [1000.0]
+
+        def core(st, **k):
+            if fs.reason(B):
+                return {"outcome": "fork_strict"}
+            opened.append(("20+" if int(os.environ["FLOP_DIRECT_TURNS"]) >= 20 else "it", os.environ["FLOP_DIRECT_AUTO_MINERS"]))
+            return {"outcome": "opened", "opened": 1}
+        ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+            {}, offers_fn=lambda m, h: [_row(1, lock)], now=1000, clock=lambda: t[0], deadline=5000.0)
+        assert opened == want
+    fs._cache.clear()
+
+
+def test_group_trial_ends_after_ten_bad_channels():
+    now = fs.GROUP_SINCE_MS + 10 ** 9
+
+    def ch(st, at=fs.GROUP_SINCE_MS + 1, m=B):
+        return {"miner": m, "paymentStatus": st, "status": "settled", "openedAt": at}
+    bad = [ch("PAID")] * 4 + [ch("REFUNDED")] * 6
+    assert not fs.group_ok(bad, {B}, now)
+    assert fs.group_ok(bad[1:], {B}, now) and fs.group_ok([ch("PAID")] * 5 + [ch("REFUNDED")] * 5, {B}, now)
+    assert fs.group_ok([dict(r, openedAt=1) for r in bad], {B}, now) and fs.group_ok(bad, {A}, now)
+
+
+def test_picker_keeps_fast_group_miner_at_seventy(monkeypatch):
+    monkeypatch.setattr(p, "GROUP", {B})
+    _rule(monkeypatch, [])
+    assert p.long_ok(B, _hist(36)) and not p.long_ok(A, _hist(36))
+    assert not p.long_ok(B, _hist(36, blocks=6000))                # cham: khong kip 12 luot
