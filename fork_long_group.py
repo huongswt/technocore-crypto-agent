@@ -10,6 +10,7 @@ FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_long_group
 GN_PER_TURN = 1_440_000          # do 26-28/12: 8 luot (120 KB, 256 token) = 11.47M G_n
 MARGIN = 420                     # khoi chua cho dong kenh (PREPARE_CLOSE 600 s = 300 khoi) + chot
 SEC_PER_BLOCK = 2.0              # do 27/12: 1028 khoi trong 2073 s
+MOST = 16                        # do 28/12 04:20Z: loi rieng bao loi cau hinh khi > 16. Dat dung 16 de moi miner kip 16 luot cung vao mot lan goi
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 
@@ -22,9 +23,21 @@ def members(path=None):
     return list(dict.fromkeys(m.group(1) for m in re.finditer(r"^(5[1-9A-HJ-NP-Za-km-z]{47})\b", t, re.M)))
 
 
+def extra_entries(have, pool=None):
+    """[(dia chi, model hash, muc)] miner nhom chua co trong danh sach cua luot. 28/12 04:40Z: 3pale/4pale/6pale.boarders chao 1 FLOP
+    lien tuc nhung danh sach chot tu dau luot, luc do ho 68-69% PAID -> khong ai hoi. Luat duoc kiem lai ngay khi thay offer."""
+    from fork_strict import MODEL_14B
+    try:
+        lines = open(pool or os.path.join(os.path.dirname(FILE), "fork_miner_pool.txt"), encoding="utf-8").read().splitlines()
+    except OSError:
+        return []
+    host = {p[0]: p[1] for p in (l.split() for l in lines if l[:1] == "5") if len(p) >= 2}
+    return [(m, MODEL_14B, f"{m} https://{host[m]} qwen/qwen3-14b {MODEL_14B}") for m in members() if m in host and m not in have]
+
+
 def turns_for(pace, lock, timeout, most=None):
     """So luot kip chot: theo toc do that G_n/khoi cua miner, trong han khoa cua kenh va han cho cua phien."""
-    most = int(os.environ.get("FORK_GROUP_TURNS") or 30) if most is None else most
+    most = int(os.environ.get("FORK_GROUP_TURNS") or MOST) if most is None else most
     if not pace or not lock:
         return 0
     blocks = min(int(lock), int(timeout / SEC_PER_BLOCK)) - MARGIN

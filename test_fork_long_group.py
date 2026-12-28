@@ -62,16 +62,16 @@ def _go(monkeypatch, outcomes, caps=None, group=(B,)):
 
 
 def test_group_goes_first_with_many_turns(monkeypatch):
-    assert _go(monkeypatch, ["opened"]) == ("opened", [(1, "30", "off")])
+    assert _go(monkeypatch, ["opened"]) == ("opened", [(1, "16", "off")])
 
 
 def test_nothing_opened_runs_as_before(monkeypatch):
     for miss in ("backoff", "paced"):
-        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "30", "off"), (2, "8", "off")])
+        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "16", "off"), (2, "8", "off")])
 
 
 def test_a_failed_open_is_not_followed_by_a_second_call(monkeypatch):
-    assert _go(monkeypatch, ["error", "opened"]) == ("error", [(1, "30", "off")])
+    assert _go(monkeypatch, ["error", "opened"]) == ("error", [(1, "16", "off")])
 
 
 def test_slow_unknown_or_other_miners_keep_eight_turns(monkeypatch):
@@ -132,7 +132,7 @@ def test_seventy_percent_only_for_the_group_and_only_for_long_sessions(monkeypat
 
 
 def test_relaxed_miner_opens_long_or_not_at_all(monkeypatch):
-    for lock, want in ((2400, [("20+", "off")]), (600, [])):
+    for lock, want in ((2400, [("16", "off")]), (600, [])):
         _rule(monkeypatch, _hist(36))
         for k, v in {"MAX_FLOP": "1.15", "TIMEOUT_SEC": "3650", "TURNS": "8", "AUTO_MINERS": "on", "MINERS": f"{B} https://b q {HX}"}.items():
             monkeypatch.setenv("FLOP_DIRECT_" + k, v)
@@ -141,7 +141,7 @@ def test_relaxed_miner_opens_long_or_not_at_all(monkeypatch):
         def core(st, **k):
             if fs.reason(B):
                 return {"outcome": "fork_strict"}
-            opened.append(("20+" if int(os.environ["FLOP_DIRECT_TURNS"]) >= 20 else "it", os.environ["FLOP_DIRECT_AUTO_MINERS"]))
+            opened.append((os.environ["FLOP_DIRECT_TURNS"], os.environ["FLOP_DIRECT_AUTO_MINERS"]))
             return {"outcome": "opened", "opened": 1}
         ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
             {}, offers_fn=lambda m, h: [_row(1, lock)], now=1000, clock=lambda: t[0], deadline=5000.0)
@@ -165,3 +165,26 @@ def test_picker_keeps_fast_group_miner_at_seventy(monkeypatch):
     _rule(monkeypatch, [])
     assert p.long_ok(B, _hist(36)) and not p.long_ok(A, _hist(36))
     assert not p.long_ok(B, _hist(36, blocks=6000))                # cham: khong kip 12 luot
+
+
+def test_group_miner_missing_from_the_list_is_still_asked(monkeypatch):
+    """28/12 04:40Z: miner nhom dat luat sau khi danh sach da chot van duoc hoi offer va mo."""
+    _rule(monkeypatch, _hist(36))
+    monkeypatch.setattr(g, "extra_entries", lambda have: [e for e in [(B, HX, f"{B} https://b q {HX}")] if B not in have])
+    for k, v in {"MAX_FLOP": "1.15", "TIMEOUT_SEC": "3650", "TURNS": "8", "MINERS": f"{A} https://a q {HX}"}.items():
+        monkeypatch.setenv("FLOP_DIRECT_" + k, v)
+    ns, got = _ns(), []
+
+    def core(st, **k):
+        k["log"](f"[direct] mo miner {B[:8]}")
+        got.append((os.environ["FLOP_DIRECT_MINERS"], os.environ["FLOP_DIRECT_TURNS"], fs.reason(B)))
+        return {"outcome": "opened", "opened": 1}
+    ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()] if m == B else [], now=1000, clock=lambda: 1000.0, deadline=5000.0)
+    assert got == [(f"{B} https://b q {HX}", "16", "")] and os.environ["FLOP_DIRECT_MINERS"].startswith(A)
+    fs._cache.clear()
+
+
+def test_extra_entries_cover_the_whole_group_once():
+    e = g.extra_entries(set())
+    assert len(e) == 60 and all(len(x[2].split()) == 4 and x[2].split()[1].startswith("https://") for x in e)
+    assert len(g.extra_entries({e[0][0]})) == 59

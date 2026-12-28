@@ -334,12 +334,18 @@ def _fork_rule_ok(miner):
         return True                              # khong kiem duoc -> de loi tu kiem nhu cu
 
 
+_LONG_NO = {}
+
+
 def _fork_long_ok(entry, fn, cap):
     # 28/12 chu vi: miner nhom nhieu luot chi can 70% PAID, nhung chi khi offer cua no cho chay tu 12 luot
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
-        if entry[0] not in _lg.members() or _fs.reason(entry[0], turns=_lg.MIN_TURNS):
+        if entry[0] not in _lg.members() or time.time() - _LONG_NO.get(entry[0], 0) < 180:
+            return False
+        if _fs.reason(entry[0], turns=_lg.MIN_TURNS):
+            _LONG_NO[entry[0]] = time.time()     # chua dat luat: 3 phut sau moi doc lai, khong lam cham vong hoi offer
             return False
         return bool(_lg.plan([entry], fn, cap, float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: _fs.PACE.get(m, 0))[0])
     except Exception:
@@ -368,7 +374,7 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok
         except Exception:
             return False
     t0 = clock()
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(12) as ex:
         while True:
             hit = [e for e, ok in zip(entries, ex.map(one, entries)) if ok]
             if hit or clock() - t0 + gap > budget or left() < 900:
@@ -422,13 +428,19 @@ def _fork_group_first(_orig, state, a, kw, hits, before):
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
         return None
+    said, log0 = [], kw.get("log") or print
+
+    def log(msg, *x, **y):                       # GitHub chi giu 10 ghi chu: gom ly do loi bo miner vao dong ket qua
+        if any(h[0][:8] in str(msg) for h in sel):
+            said.append(str(msg).split("::")[-1][:150])
+        return log0(msg, *x, **y)
     try:
-        r = _orig(state, *a, **kw)
+        r = _orig(state, *a, **{**kw, "log": log})
     finally:
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     print(f"::warning title=fork nhieu luot::{', '.join(h[0][:8] for h in sel)}: dat {n} luot (loi doc {seen}) -> "
-          + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
+          + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
             and g.get("last_attempt") == before and int(g.get("wait_until") or 0) <= time.time())
@@ -471,6 +483,11 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                 p = e.split()
                 if len(p) >= 4 and p[3].startswith("0x"):
                     entries.append((p[0], p[3], e.strip()))
+            try:
+                import fork_long_group as _lg
+                entries += _lg.extra_entries({e[0] for e in entries}) if entries else []
+            except Exception:
+                pass
             # vi can (tran 0.1) hoac ca vi dang nghi (cau dao...) -> khong cho vo ich
             if fn is not None and entries and cap >= Decimal("0.5") and int(g.get("wait_until") or 0) <= now:
                 t0 = clock()

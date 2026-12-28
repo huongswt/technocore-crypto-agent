@@ -2,13 +2,21 @@
 import os
 from decimal import Decimal
 
+import pytest
+
 import flop_direct as fd
+import fork_long_group
 import fork_pick_miners as p
 
 SRC = open("fork_patch.py", encoding="utf-8").read()
 CODE = SRC[SRC.index("# --- fork: cho offer (boc run_step) ---"):SRC.index("run_step = _fork_offer_wrap(run_step)\n'''")]
 HX = "0x" + "4" * 64
 A, B = "5" + "A" * 47, "5" + "B" * 47
+
+
+@pytest.fixture(autouse=True)
+def _no_extra(monkeypatch):
+    monkeypatch.setattr(fork_long_group, "extra_entries", lambda have: [])      # nhom 60 miner co test rieng
 
 
 def _row(v):
