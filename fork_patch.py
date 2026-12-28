@@ -337,7 +337,11 @@ def _fork_rule_ok(miner):
 def _fork_missed(r, state, before):
     # Luot vua roi chi TRUOT offer: chua goi CLI mo phien nao, khong ghi so gi -> duoc san tiep trong cung luot
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
-    return (isinstance(r, dict) and r.get("outcome") in ("no_offer", "backoff", "fork_strict", "not_ready", "offer_lookup_error")
+    # 28/12 01:55Z: loi tra "paced" vi cho nhom boarders -> luot dung sau 6 phut du con gio; coi nhu truot offer, san tiep
+    wait = (isinstance(r, dict) and r.get("outcome") == "paced" and "boarders" in str(r)
+            and (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() != "on")
+    return (isinstance(r, dict)
+            and (wait or r.get("outcome") in ("no_offer", "backoff", "fork_strict", "not_ready", "offer_lookup_error"))
             and not r.get("opened") and not r.get("booked") and g.get("last_attempt") == before
             and int(g.get("wait_until") or 0) <= time.time())
 

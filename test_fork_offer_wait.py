@@ -115,9 +115,9 @@ def test_miner_failing_the_rule_does_not_end_the_wait():
     assert [h[2] for h in hit] == ["b"]
 
 
-def _hunt(monkeypatch, results, left=9000, spend=False, step=20):
+def _hunt(monkeypatch, results, left=9000, spend=False, step=20, host="b"):
     monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
-    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{B} https://b q {HX}")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{B} https://{host} q {HX}")
     ns, t, calls = _ns(), [1000.0], []
     ns["_fork_rule_ok"] = lambda m: True
 
@@ -173,8 +173,17 @@ def test_boarders_wait_falls_through_to_other_miners_with_an_offer(monkeypatch):
     assert out == "opened" and seen[1] == (f"{B} https://b.x q {HX}", "off")
 
 
-def test_boarders_wait_is_kept_when_nothing_else_or_already_opened(monkeypatch):
-    assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.boarders.com.br"))[1]) == 1
+def test_boarders_wait_keeps_hunting_in_the_same_run(monkeypatch):
+    """28/12 01:55Z: chi miner nhom boarders co offer, loi tra paced -> luot dung sau 6 phut."""
+    monkeypatch.delenv("FORK_BOARDERS_WAIT", raising=False)
+    wait = {"outcome": "paced", "detail": "cho nhom miner boarders"}
+    r, n = _hunt(monkeypatch, [wait, wait, {"outcome": "opened"}], host="a.boarders.com.br")[:2]
+    assert len(n) == 3 and "opened" in str(r)
+    assert len(_hunt(monkeypatch, [wait, {"outcome": "opened"}], left=2000, host="a.boarders.com.br")[1]) == 1
+    assert len(_hunt(monkeypatch, [{"outcome": "paced", "detail": "daily pace"}, {"outcome": "opened"}], host="a.boarders.com.br")[1]) == 1
+
+
+def test_boarders_wait_is_kept_when_switched_on_or_already_opened(monkeypatch):
     assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.x"), FORK_BOARDERS_WAIT="on")[1]) == 1
     for r in ({"outcome": "paced", "detail": "daily pace"}, {"outcome": "paced", "detail": "boarders", "opened": 1},
               {"outcome": "opened", "detail": "boarders"}):
