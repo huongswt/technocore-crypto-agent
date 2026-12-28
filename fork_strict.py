@@ -198,6 +198,22 @@ def group_ok(rows, group, now_ms):
     return len(done) < GROUP_TRIAL or sum(map(_paid, done)) / len(done) >= GROUP_KEEP
 
 
+LONG_SINCE_MS = 1798440313948     # luc bat phien > 16 luot
+
+
+def long_ok(rows, group, now_ms):
+    """False (ve 16 luot) khi tu LONG_SINCE_MS nhom co >= 2 kenh cua vi khong duoc tra va chung chiem tu mot nua."""
+    mine = [r for r in rows or [] if r.get("miner") in group and _ms(r, "openedAt") >= LONG_SINCE_MS]
+    done = [r for r in expire_overdue(mine, now_ms) if _completed(r)]
+    bad = len(done) - sum(map(_paid, done))
+    return bad < 2 or bad * 2 < len(done)
+
+
+def long_allowed():
+    own_bad_channels()                                   # nap _chan["long_ok"]
+    return _chan["long_ok"]
+
+
 def floor_rate(miner, turns=None):
     """Muc PAID toi thieu cua miner cho phien `turns` luot (mac dinh: FLOP_DIRECT_TURNS dang dat)."""
     import fork_long_group as lg
@@ -340,7 +356,7 @@ def failed_for_us(rows, now_ms):
     return {m for m, a in ages.items() if min(a) <= BAN_H or (min(a) <= REPEAT_BAN_H and sum(x <= 72 for x in a) >= 2)}
 
 
-_chan = {"at": 0.0, "v": set(), "group_ok": True}
+_chan = {"at": 0.0, "v": set(), "group_ok": True, "long_ok": True}
 
 
 def own_bad_channels(req=None, now=None):
@@ -356,6 +372,7 @@ def own_bad_channels(req=None, now=None):
                 _chan["v"] = failed_for_us(j["data"], now * 1000)
                 import fork_long_group as lg
                 _chan["group_ok"] = group_ok(j["data"], set(lg.members()), now * 1000)
+                _chan["long_ok"] = long_ok(j["data"], set(lg.members()), now * 1000)
                 break
         except (requests.RequestException, ValueError):
             pass

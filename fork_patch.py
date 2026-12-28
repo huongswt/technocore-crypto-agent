@@ -410,14 +410,30 @@ def _fork_unrest(state, hits):
 
 def _fork_group_first(_orig, state, a, kw, hits, before):
     # 28/12 chu vi: nhom miner nhieu luot di truoc, goi loi rieng voi so luot theo suc miner. None = chua mo gi, chay nhu cu
+    try:
+        import fork_long_group as _lg
+        import fork_strict as _fs
+        wait, dl = float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), kw.get("deadline")
+        room = dl is None or dl - (kw.get("clock") or time.time)() >= wait      # luot sap het gio thi khong mo phien > 16 luot
+        tiers = _lg.plan(hits, kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"), wait, lambda m: _fs.PACE.get(m, 0),
+                         most=_lg.LONG_MOST if room and _fs.long_allowed() else _lg.MOST)
+    except Exception as e:
+        print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
+        return None
+    for sel, want in tiers:
+        r = _fork_group_call(_orig, state, a, kw, sel, want, before)
+        if r is not None:
+            return r
+        _fork_unrest(state, sel)
+    return None
+
+
+def _fork_group_call(_orig, state, a, kw, sel, want, before):
     names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS")
     old = {k: os.environ.get(k) for k in names}
     try:
         import fork_long_group as _lg
-        import fork_strict as _fs
-        sel, n = _lg.plan(hits, kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"),
-                          float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: _fs.PACE.get(m, 0))
-        n, seen = _lg.accepted(n, config) if sel else (0, {})
+        n, seen = _lg.accepted(want, config)
         if n <= int(_env("FLOP_DIRECT_TURNS") or 1):
             return None
         # AUTO off: loi khong tu them miner ngoai nhom vao lan goi nhieu luot nay
@@ -540,6 +556,11 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
     return hunt
 
 
+try:                                             # 28/12 chu vi: phien toi 30 luot; loi chi nhan 16 -> xem fork_long_group.uncapped
+    import fork_long_group as _flg
+    config = _flg.uncapped(config)
+except Exception as _e:
+    print(f"::notice title=fork nhieu luot::khong noi duoc tran 16 luot ({type(_e).__name__})")
 run_step = _fork_offer_wrap(run_step)
 '''
 _d = open(D, encoding="utf-8").read()

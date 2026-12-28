@@ -11,6 +11,7 @@ GN_PER_TURN = 1_440_000          # do 26-28/12: 8 luot (120 KB, 256 token) = 11.
 MARGIN = 420                     # khoi chua cho dong kenh (PREPARE_CLOSE 600 s = 300 khoi) + chot
 SEC_PER_BLOCK = 2.0              # do 27/12: 1028 khoi trong 2073 s
 MOST = 16                        # do 28/12 04:20Z: loi rieng bao loi cau hinh khi > 16. Dat dung 16 de moi miner kip 16 luot cung vao mot lan goi
+LONG_MOST = max(MOST, min(30, int(os.environ.get("FORK_LONG_MOST") or 30)))   # 28/12 chu vi: phien 30 luot; dat 16 de tat
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 
@@ -57,22 +58,52 @@ def lock_of(rows, cap_flop):
     return min(out, default=0)
 
 
-def plan(hits, fn, cap_flop, timeout, pace_of, group=None):
-    """(cac muc cua nhom chay duoc nhieu luot, so luot) — so luot theo miner dung dau, chi giu miner kham duoc chung do."""
+def plan(hits, fn, cap_flop, timeout, pace_of, group=None, most=None):
+    """[(cac muc cua nhom, so luot)] tu nhieu luot xuong it luot; moi bac dung so luot ma MOI miner trong bac deu kip."""
     group = set(members() if group is None else group)
+    most = MOST if most is None else most
     got = []
     for h in hits:
         if h[0] in group:
             try:
-                n = turns_for(pace_of(h[0]), lock_of(fn(h[0], h[1]), cap_flop), timeout)
+                pace, lock = pace_of(h[0]), lock_of(fn(h[0], h[1]), cap_flop)
+                n = turns_for(pace, lock, timeout, most)
+                if n > MOST:                     # phien rat dai: tinh toc do that cham hon 10% cho chac
+                    n = max(MOST, turns_for(pace * 0.9, lock, timeout, most))
             except Exception:
                 n = 0
             if n >= MIN_TURNS:
                 got.append((h, n))
-    if not got:
-        return [], 0
-    n = max(x[1] for x in got)
-    return [h for h, k in got if k >= n], n
+    out, top = [], 10 ** 9
+    for low in (24, MOST + 1, MOST, MIN_TURNS):
+        tier = [(h, n) for h, n in got if low <= n < top]
+        top = low
+        if tier:
+            out.append(([h for h, _ in tier], min(n for _, n in tier)))
+    return out
+
+
+def uncapped(config):
+    """Boc config() cua loi: loi bao loi cau hinh khi FLOP_DIRECT_TURNS > 16, du offer cua miner nhan toi 1024 luot (do 28/12).
+    Chi bo DUNG loi do: doc cau hinh voi 16 luot, neu bot loi thi dat lai so luot muon. Loi khac giu nguyen."""
+    def wrapped(*a, **kw):
+        cfg, errs = config(*a, **kw)
+        old = os.environ.get("FLOP_DIRECT_TURNS")
+        try:
+            want = int(old or 0)
+        except ValueError:
+            return cfg, errs
+        if not errs or not MOST < want <= LONG_MOST:
+            return cfg, errs
+        os.environ["FLOP_DIRECT_TURNS"] = str(MOST)
+        try:
+            cfg2, errs2 = config(*a, **kw)
+        finally:
+            os.environ["FLOP_DIRECT_TURNS"] = old
+        if len(errs2) < len(errs) and isinstance(cfg2, dict) and cfg2.get("turns") == MOST:
+            return {**cfg2, "turns": want}, errs2
+        return cfg, errs
+    return wrapped
 
 
 def accepted(want, config):

@@ -39,7 +39,8 @@ def test_accepted_steps_down_to_what_the_core_takes(monkeypatch):
     assert g.accepted(30, config) == (16, {"turns": 16}) and os.environ["FLOP_DIRECT_TURNS"] == "8"
 
 
-def _go(monkeypatch, outcomes, caps=None, group=(B,)):
+def _go(monkeypatch, outcomes, caps=None, group=(B,), allowed=False, deadline=3000.0):
+    monkeypatch.setattr(fs, "long_allowed", lambda: allowed)
     monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
     monkeypatch.setenv("FLOP_DIRECT_TIMEOUT_SEC", "3650")
     monkeypatch.setenv("FLOP_DIRECT_TURNS", "8")
@@ -56,7 +57,7 @@ def _go(monkeypatch, outcomes, caps=None, group=(B,)):
         if o == "error":
             st[fd.KEY] = {"last_attempt": 5}
         return {"outcome": o}
-    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()], now=1000, clock=lambda: 1000.0, deadline=3000.0)
+    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()], now=1000, clock=lambda: 1000.0, deadline=deadline)
     assert os.environ["FLOP_DIRECT_TURNS"] == "8" and os.environ["FLOP_DIRECT_AUTO_MINERS"] == "on"
     return r["outcome"], seen
 
@@ -132,7 +133,7 @@ def test_seventy_percent_only_for_the_group_and_only_for_long_sessions(monkeypat
 
 
 def test_relaxed_miner_opens_long_or_not_at_all(monkeypatch):
-    for lock, want in ((2400, [("16", "off")]), (600, [])):
+    for lock, want in ((2400, [("26", "off")]), (600, [])):
         _rule(monkeypatch, _hist(36))
         for k, v in {"MAX_FLOP": "1.15", "TIMEOUT_SEC": "3650", "TURNS": "8", "AUTO_MINERS": "on", "MINERS": f"{B} https://b q {HX}"}.items():
             monkeypatch.setenv("FLOP_DIRECT_" + k, v)
@@ -180,7 +181,7 @@ def test_group_miner_missing_from_the_list_is_still_asked(monkeypatch):
         got.append((os.environ["FLOP_DIRECT_MINERS"], os.environ["FLOP_DIRECT_TURNS"], fs.reason(B)))
         return {"outcome": "opened", "opened": 1}
     ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()] if m == B else [], now=1000, clock=lambda: 1000.0, deadline=5000.0)
-    assert got == [(f"{B} https://b q {HX}", "16", "")] and os.environ["FLOP_DIRECT_MINERS"].startswith(A)
+    assert got == [(f"{B} https://b q {HX}", "26", "")] and os.environ["FLOP_DIRECT_MINERS"].startswith(A)
     fs._cache.clear()
 
 
@@ -188,3 +189,61 @@ def test_extra_entries_cover_the_whole_group_once():
     e = g.extra_entries(set())
     assert len(e) == 60 and all(len(x[2].split()) == 4 and x[2].split()[1].startswith("https://") for x in e)
     assert len(g.extra_entries({e[0][0]})) == 59
+
+
+def _core_config(extra=()):
+    def config():
+        n = int(os.environ["FLOP_DIRECT_TURNS"])
+        return {"turns": n if n <= 16 else 1, "x": 1}, list(extra) + (["turns > 16"] if n > 16 else [])
+    return config
+
+
+def test_uncapped_removes_only_the_turn_limit(monkeypatch):
+    for n, want in ((8, 8), (16, 16), (17, 17), (30, 30)):
+        monkeypatch.setenv("FLOP_DIRECT_TURNS", str(n))
+        assert g.uncapped(_core_config())() == ({"turns": want, "x": 1}, [])
+        assert os.environ["FLOP_DIRECT_TURNS"] == str(n)
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "30")
+    assert g.uncapped(_core_config(["thieu khoa"]))() == ({"turns": 30, "x": 1}, ["thieu khoa"])      # loi khac van con
+    assert g.accepted(30, g.uncapped(_core_config())) == (30, {"turns": 30})
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "31")
+    assert g.uncapped(_core_config())()[1] == ["turns > 16"]
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "30")
+    monkeypatch.setattr(g, "LONG_MOST", 16)
+    assert g.uncapped(_core_config())()[1] == ["turns > 16"]
+
+
+def test_plan_has_one_turn_count_every_miner_of_the_tier_can_finish():
+    pace = {"a": 40000, "b": 33000, "c": 20500, "d": 17000, "e": 13500, "f": 9000}
+    hits = [(m, HX, m) for m in "abcdefz"]
+    kw = dict(group=set("abcdef"), most=30)
+    got = g.plan(hits, lambda m, h: [_row()], Decimal("1.15"), 3650, lambda m: pace.get(m, 0), **kw)
+    assert [("".join(h[0] for h in hs), n) for hs, n in got] == [("ab", 28), ("c", 18), ("d", 16), ("e", 13)]
+    got = g.plan(hits, lambda m, h: [_row()], Decimal("1.15"), 3650, lambda m: pace.get(m, 0), group=set("abcdef"))
+    assert [("".join(h[0] for h in hs), n) for hs, n in got] == [("abcd", 16), ("e", 13)]
+
+
+def test_thirty_turns_only_when_allowed_and_the_run_has_time(monkeypatch):
+    assert _go(monkeypatch, ["opened"], allowed=True, deadline=7000.0)[1] == [(1, "30", "off")]
+    assert _go(monkeypatch, ["opened"], allowed=True)[1] == [(1, "16", "off")]                 # luot sap het gio
+    assert _go(monkeypatch, ["opened"], deadline=7000.0)[1] == [(1, "16", "off")]              # cau dao da ngat
+    slow = {"caps": {A: 40000, B: 17000}, "group": (A, B), "allowed": True, "deadline": 7000.0}
+    assert _go(monkeypatch, ["backoff", "opened"], **slow)[1] == [(1, "30", "off"), (1, "16", "off")]
+    assert _go(monkeypatch, ["error", "opened"], **slow)[1] == [(1, "30", "off")]
+
+
+def test_two_unpaid_channels_bring_back_sixteen_turns():
+    now = fs.LONG_SINCE_MS + 10 ** 9
+
+    def ch(st, at=fs.LONG_SINCE_MS + 1, m=B):
+        return {"miner": m, "paymentStatus": st, "status": "settled", "openedAt": at}
+    P, R = "PAID", "REFUNDED"
+    for sts, want in (([], True), ([R], True), ([R, R], False), ([P, R, R], False), ([P, P, R, R], False), ([P, P, P, R, R], True)):
+        assert fs.long_ok([ch(x) for x in sts], {B}, now) is want
+    assert fs.long_ok([ch(R, 1)] * 3, {B}, now) and fs.long_ok([ch(R)] * 3, {A}, now)
+
+
+def test_patched_core_replaces_config():
+    src = open("fork_patch.py", encoding="utf-8").read()
+    op = src[src.index("# --- fork: cho offer (boc run_step) ---"):]
+    assert "config = _flg.uncapped(config)" in op[:op.index("run_step = _fork_offer_wrap(run_step)\n'''")]
