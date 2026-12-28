@@ -592,7 +592,7 @@ jobs:
           FLOP_DIRECT_FAIL_BREAKER: ${{ vars.FLOP_DIRECT_FAIL_BREAKER || '8' }}
           # Hạn riêng của bước mua trực tiếp (giây từ đầu lượt, mặc định 1020, trần 1080): phiên phải sống quá
           # maxDuration của kênh để SDK tự thu hồi kênh hỏng.
-          FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '6300' }}  # chu vi 27/12: kenh 30 luot ~60 phut; job timeout 120 phut
+          FLOP_DIRECT_RUN_BUDGET_SEC: ${{ vars.FORK_RUN_BUDGET_SEC || '7200' }}  # chu vi 28/12: kenh 30 luot co the toi 75 phut; job timeout 135 phut
           FLOP_DIRECT_PACE_WINDOW_H: ${{ vars.FLOP_DIRECT_PACE_WINDOW_H }}
           FLOP_DIRECT_PACE_JITTER_PCT: ${{ vars.FLOP_DIRECT_PACE_JITTER_PCT }}
           # Fork 22/12: kenh chi chot khi da troi >= G_n / cap khoi (~1,53 s/khoi); offer cho toi 1200 KHOI (~31 phut).
@@ -639,7 +639,8 @@ jobs:
           # Fork 16/12: v0.1.772 = SDK 0.17.2, nhận cả runtime 1014057 lẫn 1014049.
           # Fork 22/12: testnet lên runtime 1014058 -> v0.1.772 báo "CLI too old for chain runtime" (bot nghỉ, 0 kênh từ
           # 23:12); v0.1.825 vẫn SDK 0.17.2 (vẫn bị từ chối 18:40Z) -> v0.1.848 (build 21/12 19:22Z, SDK 0.18.0, nhận 1014058).
-          FLOP_DIRECT_IMAGE: "ghcr.io/flop-labs/flop-core/cli:v0.1.848@sha256:54ea63379a5373b86328dd3c13a86c8ceda6cd4018e5c71b83a090a221e95fcd"
+          # Fork 28/12 (chu vi): 0.14.0 = v0.1.880, SDK 0.19.0, cung digest voi ban goc (#461); dong phien dai on hon.
+          FLOP_DIRECT_IMAGE: "ghcr.io/flop-labs/flop-core/cli:0.14.0@sha256:a95f278e961e51c2aaefb5df59ba75f5ac3c793afdc92efb13e35095f5fdd190"
           # Mạng của container CLI: bridge (mặc định) | host (như trước, chỉ khi CLI cần dịch vụ trên chính máy chạy).
           FLOP_DIRECT_DOCKER_NETWORK: ${{ vars.FLOP_DIRECT_DOCKER_NETWORK }}
           # Bộ canh chi thật (testnet): báo Telegram sau N run liền không có phiên spent_onchain.

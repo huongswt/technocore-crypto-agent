@@ -1,7 +1,7 @@
 """Fork 28/12 (chu vi: "them nhom do, uu tien mo nhieu luot"): nhom miner da co phien 20-100M G_n o vi khac.
 
-Loi rieng khong biet gia tri `long30` nen moi kenh van dung o 8 luot. Voi miner trong nhom dang chao offer vua tran, bot
-goi loi MOT lan rieng voi FLOP_DIRECT_TURNS tinh theo suc miner; khong mo duoc -> chay nhu cu (8 luot).
+Miner du dieu kien `long30` cua loi rieng (core_long): giu FLOP_DIRECT_TURNS=8, loi tu dung 30 luot. Miner nhom cham hon: goi loi
+MOT lan rieng voi FLOP_DIRECT_TURNS tinh theo suc miner. Khong mo duoc -> chay nhu cu voi cac miner KHAC (8 luot).
 Moi luat (>= 80% PAID, cho trong, coc <= tran, giu 5 FLOP...) van nhu cu: nhom nay chi doi THU TU va SO LUOT."""
 import os
 import re
@@ -10,8 +10,9 @@ FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_long_group
 GN_PER_TURN = 1_440_000          # do 26-28/12: 8 luot (120 KB, 256 token) = 11.47M G_n
 MARGIN = 420                     # khoi chua cho dong kenh (PREPARE_CLOSE 600 s = 300 khoi) + chot
 SEC_PER_BLOCK = 2.0              # do 27/12: 1028 khoi trong 2073 s
-MOST = 16                        # do 28/12 04:20Z: loi rieng bao loi cau hinh khi > 16. Dat dung 16 de moi miner kip 16 luot cung vao mot lan goi
-LONG_MOST = max(MOST, min(30, int(os.environ.get("FORK_LONG_MOST") or 30)))   # 28/12 chu vi: phien 30 luot; dat 16 de tat
+SAFE = 16                        # cau dao: nhom vua lam hong 2 kenh cua vi -> toi da 16 luot (fork_strict.long_ok)
+MOST = 30                        # loi rieng nhan 1..32 (tac gia xac nhan 28/12; log 14:42 "loi tu nhan 25: co")
+CORE_LOCK = 1800                 # loi tu chon 30 luot (FAST_TURNS=long30) khi MOI offer dung duoc dai tu 1800 khoi va miner du nhanh
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 
@@ -58,24 +59,44 @@ def lock_of(rows, cap_flop):
     return min(out, default=0)
 
 
+def need(miner, core=None):
+    """Toc do toi thieu (G_n/khoi) de loi tu chon 30 luot, theo hai danh sach trong loi rieng (khong co thi coi nhu may khac)."""
+    if core is None:
+        try:
+            import flop_direct as core
+        except Exception:
+            core = object()
+    if miner in str(getattr(core, "LONG_FIRST_MINERS", "")):
+        return 18000
+    return 12000 if miner in str(getattr(core, "LONG_BACKUP_MINERS", "")) else 30000
+
+
+def core_long(miner, pace, lock):
+    """True khi du kien loi tu dung 30 luot voi miner nay."""
+    return str(os.environ.get("FLOP_DIRECT_FAST_TURNS") or "").startswith("long") and lock >= CORE_LOCK and pace >= need(miner)
+
+
 def plan(hits, fn, cap_flop, timeout, pace_of, group=None, most=None):
-    """[(cac muc cua nhom, so luot)] tu nhieu luot xuong it luot; moi bac dung so luot ma MOI miner trong bac deu kip."""
+    """[(cac muc cua nhom, so luot)] tu nhieu xuong it; so luot 0 = de loi tu chon (30). Moi bac dung so luot ma MOI miner deu kip."""
     group = set(members() if group is None else group)
     most = MOST if most is None else most
-    got = []
+    got, own = [], []
     for h in hits:
         if h[0] in group:
             try:
                 pace, lock = pace_of(h[0]), lock_of(fn(h[0], h[1]), cap_flop)
+                if most > SAFE and core_long(h[0], pace, lock):
+                    own.append(h)
+                    continue
                 n = turns_for(pace, lock, timeout, most)
-                if n > MOST:                     # phien rat dai: tinh toc do that cham hon 10% cho chac
-                    n = max(MOST, turns_for(pace * 0.9, lock, timeout, most))
+                if n > SAFE:                     # phien rat dai: tinh toc do that cham hon 10% cho chac
+                    n = max(SAFE, turns_for(pace * 0.9, lock, timeout, most))
             except Exception:
                 n = 0
             if n >= MIN_TURNS:
                 got.append((h, n))
-    out, top = [], 10 ** 9
-    for low in (24, MOST + 1, MOST, MIN_TURNS):
+    out, top = [(own, 0)] if own else [], 10 ** 9
+    for low in (24, SAFE + 1, SAFE, MIN_TURNS):
         tier = [(h, n) for h, n in got if low <= n < top]
         top = low
         if tier:
@@ -83,33 +104,10 @@ def plan(hits, fn, cap_flop, timeout, pace_of, group=None, most=None):
     return out
 
 
-def uncapped(config):
-    """Boc config() cua loi: loi bao loi cau hinh khi FLOP_DIRECT_TURNS > 16, du offer cua miner nhan toi 1024 luot (do 28/12).
-    Chi bo DUNG loi do: doc cau hinh voi 16 luot, neu bot loi thi dat lai so luot muon. Loi khac giu nguyen."""
-    def wrapped(*a, **kw):
-        cfg, errs = config(*a, **kw)
-        old = os.environ.get("FLOP_DIRECT_TURNS")
-        try:
-            want = int(old or 0)
-        except ValueError:
-            return cfg, errs
-        if not errs or not MOST < want <= LONG_MOST:
-            return cfg, errs
-        os.environ["FLOP_DIRECT_TURNS"] = str(MOST)
-        try:
-            cfg2, errs2 = config(*a, **kw)
-        finally:
-            os.environ["FLOP_DIRECT_TURNS"] = old
-        if len(errs2) < len(errs) and isinstance(cfg2, dict) and cfg2.get("turns") == MOST:
-            return {**cfg2, "turns": want}, errs2
-        return cfg, errs
-    wrapped.core = config
-    return wrapped
-
-
-def core_takes(n, config):
-    """'co' / 'KHONG': loi rieng (chua noi tran) tu nhan n luot hay khong. 'co' -> uncapped() khong can lam gi."""
-    return "co" if accepted(n, getattr(config, "core", config))[0] == n else "KHONG"
+def chosen(lines):
+    """So luot loi that su dung, doc tu dong log mo phien cua loi; None = chua toi buoc mo."""
+    got = [int(m.group(1)) for m in (re.search(r"\((\d+) lượt tối đa", str(x)) for x in lines) if m]
+    return got[-1] if got else None
 
 
 def accepted(want, config):

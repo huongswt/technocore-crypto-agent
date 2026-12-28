@@ -218,7 +218,7 @@ def floor_rate(miner, turns=None):
     """Muc PAID toi thieu cua miner cho phien `turns` luot (mac dinh: FLOP_DIRECT_TURNS dang dat)."""
     import fork_long_group as lg
     try:
-        turns = int(os.environ.get("FLOP_DIRECT_TURNS") or 0) if turns is None else turns
+        turns = int(os.environ.get("FORK_CORE_LONG") or os.environ.get("FLOP_DIRECT_TURNS") or 0) if turns is None else turns
     except ValueError:
         turns = 0
     if turns < lg.MIN_TURNS or GROUP_RATE >= MIN_RATE or miner not in lg.members():

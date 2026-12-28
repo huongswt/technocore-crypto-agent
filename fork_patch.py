@@ -409,58 +409,68 @@ def _fork_unrest(state, hits):
 
 
 def _fork_group_first(_orig, state, a, kw, hits, before):
-    # 28/12 chu vi: nhom miner nhieu luot di truoc, goi loi rieng voi so luot theo suc miner. None = chua mo gi, chay nhu cu
+    # 28/12 chu vi: nhom miner nhieu luot di truoc. -> (ket qua, cac miner da thu phien dai ma truot offer); ket qua None = chua mo gi
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
         wait, dl = float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), kw.get("deadline")
         room = dl is None or dl - (kw.get("clock") or time.time)() >= wait      # luot sap het gio thi khong mo phien > 16 luot
         tiers = _lg.plan(hits, kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"), wait, lambda m: _fs.PACE.get(m, 0),
-                         most=_lg.LONG_MOST if room and _fs.long_allowed() else _lg.MOST)
+                         most=_lg.MOST if room and _fs.long_allowed() else _lg.SAFE)
     except Exception as e:
         print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
-        return None
+        return None, []
+    tried, last = [], None
     for sel, want in tiers:
-        r = _fork_group_call(_orig, state, a, kw, sel, want, before)
-        if r is not None:
-            return r
+        last, missed = _fork_group_call(_orig, state, a, kw, sel, want, before)
+        if last is not None and not missed:
+            return last, []
+        if last is not None:
+            tried += sel
         _fork_unrest(state, sel)
-    return None
+    # 28/12 15:13: goi 26 luot truot offer, lan goi thuong ngay sau mo CUNG miner do voi 8 luot -> chi giu miner khac, vong sau thu lai
+    return (last if tried and len(tried) >= len(hits) else None), tried
 
 
 def _fork_group_call(_orig, state, a, kw, sel, want, before):
-    names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS")
+    names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS", "FORK_CORE_LONG")
     old = {k: os.environ.get(k) for k in names}
     try:
         import fork_long_group as _lg
-        n, seen = _lg.accepted(want, config)
-        if n <= int(_env("FLOP_DIRECT_TURNS") or 1):
-            return None
+        import fork_strict as _fs
+        base = int(_env("FLOP_DIRECT_TURNS") or 1)
+        n = _lg.accepted(want, config)[0] if want else base      # want 0: giu 8, loi tu dung 30 (FAST_TURNS=long30)
+        if want and n <= base:
+            return None, False
         # AUTO off: loi khong tu them miner ngoai nhom vao lan goi nhieu luot nay
         os.environ.update({"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in sel), "FLOP_DIRECT_AUTO_MINERS": "off",
                            "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in sel), "FLOP_DIRECT_TURNS": str(n)})
+        if not want:
+            os.environ["FORK_CORE_LONG"] = str(_lg.MOST)          # luat 70% chi cho phien >= 12 luot
     except Exception as e:
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
-        return None
+        return None, False
     said, log0 = [], kw.get("log") or print
 
     def log(msg, *x, **y):                       # GitHub chi giu 10 ghi chu: gom ly do loi bo miner vao dong ket qua
         if any(h[0][:8] in str(msg) for h in sel):
-            said.append(str(msg).split("::")[-1][:150])
+            said.append(str(msg).split("::")[-1][:200])
         return log0(msg, *x, **y)
     try:
         r = _orig(state, *a, **{**kw, "log": log})
     finally:
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
-    print(f"::warning title=fork nhieu luot::{', '.join(h[0][:8] for h in sel)}: dat {n} luot (loi doc {seen}, loi tu nhan {n}: {_lg.core_takes(n, config)}) -> "
+    how = "loi tu chon" if not want else f"dat {n}"
+    who = ", ".join(f"{h[0][:8]} (toc do {_fs.PACE.get(h[0], 0):.0f}, nguong {_lg.need(h[0])})" for h in sel)
+    print(f"::warning title=fork nhieu luot::{who}: {how} luot, loi dung {_lg.chosen(said) or 'chua mo'} -> "
           + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
             and g.get("last_attempt") == before and int(g.get("wait_until") or 0) <= time.time())
-    return None if idle or _fork_missed(r, state, before) else r
+    return r, bool(idle or _fork_missed(r, state, before))
 
 
 def _fork_offer_wrap(_orig, sleep=time.sleep):
@@ -531,8 +541,14 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             print(f"::notice title=fork offer::loi {type(e).__name__} — chay danh sach nhu cu")
         try:
             before = (state.get(KEY) if isinstance(state.get(KEY), dict) else {}).get("last_attempt")
-            r = _fork_group_first(_orig, state, a, kw, hit, before) if hit else None
+            r, tried = _fork_group_first(_orig, state, a, kw, hit, before) if hit else (None, [])
+            if tried:                            # ca buoc "miner khac" ben duoi cung khong mo cac miner nay voi 8 luot
+                gone = {h[0] for h in tried}
+                hit = [h for h in hit if h[0] not in gone]
             if r is None:
+                if tried:
+                    os.environ["FLOP_DIRECT_MINERS"] = "; ".join(h[2] for h in hit)
+                    os.environ["FLOP_DIRECT_PREFER_MINERS"] = ",".join(h[0] for h in hit)
                 _fork_unrest(state, hit)
                 r = _orig(state, *a, **kw)
             rest = _fork_others(r, state, before, hit)
@@ -556,11 +572,6 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
     return hunt
 
 
-try:                                             # 28/12 chu vi: phien toi 30 luot; loi chi nhan 16 -> xem fork_long_group.uncapped
-    import fork_long_group as _flg
-    config = _flg.uncapped(config)
-except Exception as _e:
-    print(f"::notice title=fork nhieu luot::khong noi duoc tran 16 luot ({type(_e).__name__})")
 run_step = _fork_offer_wrap(run_step)
 '''
 _d = open(D, encoding="utf-8").read()
@@ -573,10 +584,6 @@ if all(x in _d for x in ("def run_step(state", "offers_fn", "def _env(", "def _m
         print(f"::warning title=Fork patch::cho offer: khong bien dich duoc ({e.msg}) — bo qua")
 else:
     print("::warning title=Fork patch::cho offer: khong thay run_step / offers_fn — bo qua")
-# 28/12: long30 bat tu 20:36 27/12 ma kenh khoa 2400 khoi van dung o 8 luot. Chi in CO / KHONG, khong in ma loi rieng.
-print("::warning title=fork luot dai::loi rieng: " + ", ".join(
-    f"{w} {'co' if w in _d else 'KHONG'}" for w in ("FLOP_DIRECT_FAST_TURNS", "long12", "long30", "2400"))
-    + "; ten gia tri dang longN: " + (" ".join(sorted(set(__import__("re").findall(r"\blong\d+\b", _d)))) or "khong co"))
 # 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho
 # trong 1000/24h) va xoa moc chi -> mat ~259 FLOP. Boc flop_agent_claim.run_step: kiem lai han muc NGAY TRUOC khi xin.
 _CG = r'''

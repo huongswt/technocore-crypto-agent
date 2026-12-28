@@ -68,7 +68,7 @@ def test_group_goes_first_with_many_turns(monkeypatch):
 
 def test_nothing_opened_runs_as_before(monkeypatch):
     for miss in ("backoff", "paced"):
-        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "16", "off"), (2, "8", "off")])
+        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "16", "off"), (1, "8", "off")])      # miner nhom vua truot khong bi mo 8 luot
 
 
 def test_a_failed_open_is_not_followed_by_a_second_call(monkeypatch):
@@ -191,35 +191,13 @@ def test_extra_entries_cover_the_whole_group_once():
     assert len(g.extra_entries({e[0][0]})) == 59
 
 
-def _core_config(extra=()):
-    def config():
-        n = int(os.environ["FLOP_DIRECT_TURNS"])
-        return {"turns": n if n <= 16 else 1, "x": 1}, list(extra) + (["turns > 16"] if n > 16 else [])
-    return config
-
-
-def test_uncapped_removes_only_the_turn_limit(monkeypatch):
-    for n, want in ((8, 8), (16, 16), (17, 17), (30, 30)):
-        monkeypatch.setenv("FLOP_DIRECT_TURNS", str(n))
-        assert g.uncapped(_core_config())() == ({"turns": want, "x": 1}, [])
-        assert os.environ["FLOP_DIRECT_TURNS"] == str(n)
-    monkeypatch.setenv("FLOP_DIRECT_TURNS", "30")
-    assert g.uncapped(_core_config(["thieu khoa"]))() == ({"turns": 30, "x": 1}, ["thieu khoa"])      # loi khac van con
-    assert g.accepted(30, g.uncapped(_core_config())) == (30, {"turns": 30})
-    monkeypatch.setenv("FLOP_DIRECT_TURNS", "31")
-    assert g.uncapped(_core_config())()[1] == ["turns > 16"]
-    monkeypatch.setenv("FLOP_DIRECT_TURNS", "30")
-    monkeypatch.setattr(g, "LONG_MOST", 16)
-    assert g.uncapped(_core_config())()[1] == ["turns > 16"]
-
-
 def test_plan_has_one_turn_count_every_miner_of_the_tier_can_finish():
     pace = {"a": 40000, "b": 33000, "c": 20500, "d": 17000, "e": 13500, "f": 9000}
     hits = [(m, HX, m) for m in "abcdefz"]
     kw = dict(group=set("abcdef"), most=30)
     got = g.plan(hits, lambda m, h: [_row()], Decimal("1.15"), 3650, lambda m: pace.get(m, 0), **kw)
     assert [("".join(h[0] for h in hs), n) for hs, n in got] == [("ab", 28), ("c", 18), ("d", 16), ("e", 13)]
-    got = g.plan(hits, lambda m, h: [_row()], Decimal("1.15"), 3650, lambda m: pace.get(m, 0), group=set("abcdef"))
+    got = g.plan(hits, lambda m, h: [_row()], Decimal("1.15"), 3650, lambda m: pace.get(m, 0), group=set("abcdef"), most=g.SAFE)
     assert [("".join(h[0] for h in hs), n) for hs, n in got] == [("abcd", 16), ("e", 13)]
 
 
@@ -243,17 +221,63 @@ def test_two_unpaid_channels_bring_back_sixteen_turns():
     assert fs.long_ok([ch(R, 1)] * 3, {B}, now) and fs.long_ok([ch(R)] * 3, {A}, now)
 
 
-def test_patched_core_replaces_config():
-    src = open("fork_patch.py", encoding="utf-8").read()
-    op = src[src.index("# --- fork: cho offer (boc run_step) ---"):]
-    assert "config = _flg.uncapped(config)" in op[:op.index("run_step = _fork_offer_wrap(run_step)\n'''")]
+class _Core:
+    LONG_FIRST_MINERS = (A,)
+    LONG_BACKUP_MINERS = {B: 1}
 
 
-def test_reports_whether_the_core_takes_the_turns_by_itself(monkeypatch):
+def test_core_picks_thirty_only_for_fast_miners_with_long_offers(monkeypatch):
+    assert (g.need(A, _Core), g.need(B, _Core), g.need("5" + "C" * 47, _Core), g.need(A, object())) == (18000, 12000, 30000, 30000)
+    monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
+    assert g.core_long(A, 30000, 1800) and not g.core_long(A, 29999, 2400) and not g.core_long(A, 40000, 1799)
+    monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "")
+    assert not g.core_long(A, 40000, 2400)
+
+
+def test_core_choice_keeps_eight_in_the_setting(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
+    monkeypatch.delenv("FORK_CORE_LONG", raising=False)
+    kw = {"allowed": True, "deadline": 9000.0}
+    assert _go(monkeypatch, ["opened"], **kw)[1] == [(1, "8", "off")]                          # chi miner nhom, loi tu chon
+    assert "FORK_CORE_LONG" not in os.environ
+    assert _go(monkeypatch, ["opened"], deadline=9000.0)[1] == [(1, "16", "off")]              # cau dao ngat: 16 luot
+    assert _go(monkeypatch, ["opened"], caps={A: 40000, B: 29000}, **kw)[1] == [(1, "25", "off")]
+
+
+def test_core_choice_lets_seventy_percent_miners_in(monkeypatch):
+    _rule(monkeypatch, _hist(36))
     monkeypatch.setenv("FLOP_DIRECT_TURNS", "8")
-    wrapped = g.uncapped(_core_config())
-    assert g.core_takes(30, wrapped) == "KHONG" and g.core_takes(16, wrapped) == "co"
+    assert "72% < 80%" in fs.reason(B)
+    monkeypatch.setenv("FORK_CORE_LONG", "30")
+    assert fs.reason(B) == ""
+    fs._cache.clear()
 
-    def new_core():                                  # loi moi nhan 30: khong bi dung toi
-        return {"turns": int(os.environ["FLOP_DIRECT_TURNS"])}, []
-    assert g.core_takes(30, g.uncapped(new_core)) == "co" and g.accepted(30, g.uncapped(new_core)) == (30, {"turns": 30})
+
+def test_missed_long_miner_is_not_opened_with_eight_turns(monkeypatch):
+    """28/12 15:13: 5H8u1EGE truot offer o lan goi 26 luot, lan goi thuong ngay sau mo chinh no voi 8 luot."""
+    for k, v in {"MAX_FLOP": "1.15", "TIMEOUT_SEC": "3650", "TURNS": "8", "FAST_TURNS": "",
+                 "MINERS": f"{A} https://a q {HX}; {B} https://b q {HX}"}.items():
+        monkeypatch.setenv("FLOP_DIRECT_" + k, v)
+    monkeypatch.setattr(g, "members", lambda path=None: [B])
+    monkeypatch.setattr(fs, "PACE", {A: 40000, B: 29000})
+    monkeypatch.setattr(fs, "long_allowed", lambda: True)
+    ns, got = _ns(), []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        got.append((os.environ["FLOP_DIRECT_MINERS"], os.environ["FLOP_DIRECT_TURNS"]))
+        return {"outcome": "backoff" if len(got) == 1 else "opened"}
+    ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()], now=1000, clock=lambda: 1000.0, deadline=9000.0)
+    assert got == [(f"{B} https://b q {HX}", "25"), (f"{A} https://a q {HX}", "8")]
+
+
+def test_turns_used_are_read_from_the_core_log():
+    assert g.chosen(["x", "mở phiên NHIỀU LƯỢT qua LongSession của SDK (30 lượt tối đa, kiểm endpoint"]) == 30
+    assert g.chosen(["no_offer"]) is None and g.chosen([]) is None
+
+
+def test_no_turn_cap_is_forced_on_the_core():
+    src = open("fork_patch.py", encoding="utf-8").read() + open("fork_long_group.py", encoding="utf-8").read()
+    yml = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
+    assert "uncapped" not in src
+    assert "vars.FORK_TURNS || '8'" in yml and "vars.FLOP_DIRECT_FAST_TURNS || 'long30'" in yml and "vars.FORK_RUN_BUDGET_SEC || '7200'" in yml
