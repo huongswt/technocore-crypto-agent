@@ -6,6 +6,7 @@ const fs = require('fs')
 const LOG = process.env.FORK_GUARD_LOG || '/forkguard/fork_guard.log'
 const RPCS = (process.env.FORK_GUARD_RPC || 'https://testnet.flop.network/,https://flop-testnet-rpc.publicnode.com/').split(',')
 const WAIT = 1500 // ms cho toi da; qua gio -> gui luon
+const POOL_WAIT = Number(process.env.FORK_GUARD_POOL_MS || 2500) // ms doc hang cho giao dich (6-8 MB); 0 = tat
 const USED = '0x130ba67ef498736437f36679a246a754b8692755559d74c363c1c29405f921d7', RES = '0x130ba67ef498736437f36679a246a754b9293717e522de6a6ee9f47d28822524', RATE = '0x130ba67ef498736437f36679a246a754648e6b8e92ce856eade5e985d5c8c9fe', CAP = '0x539f98b909cfe8e8302962f85ef79ea25bb3ebca2f8052bb57cc401c9814665f'
 const SUBMIT = /^(author_submit(AndWatch)?Extrinsic|transaction_v1_broadcast|transactionWatch_v1_submitAndWatch)$/
 const log = m => { try { fs.appendFileSync(LOG, m + '\n') } catch {} }
@@ -92,6 +93,34 @@ function verdict (o) {
   })
 }
 
+// 28/12: 6/7 lenh mo hong tu 26/12 la do lenh cua agent khac (cung miner + nonce offer) vao chain 1-6 khoi truoc lenh cua minh; ho ky
+// truoc nen lenh da nam trong hang cho luc minh gui, nhung storage chua doi -> phep kiem `used` van bao con tot. Trong 32 lenh mo tot chi ~2 bi chan nham.
+async function poolHit (url, o, own) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"author_pendingExtrinsics","params":[]}', signal: AbortSignal.timeout(POOL_WAIT) })
+  const t = await r.text(), n = o.nonce.toString('hex'), m = o.miner.toString('hex')
+  if (!/"result"\s*:\s*\[/.test(t)) throw new Error('khong doc duoc hang cho')
+  for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + 1)) {
+    const x = t.slice(t.lastIndexOf('"', i) + 1, t.indexOf('"', i))
+    if (x.includes(m) && x !== own.toLowerCase()) return true // chinh lenh nay gui lai (noi lai mang) thi khong tinh
+  }
+  return false
+}
+// true = da co lenh khac dung offer nay; false = khong thay; null = khong doc duoc (gui nhu cu)
+function taken (o, own) {
+  if (!(POOL_WAIT > 0)) return Promise.resolve(null)
+  return new Promise(resolve => {
+    let left = RPCS.length, clean = false
+    const end = v => { clearTimeout(t); resolve(v) }
+    const t = setTimeout(() => end(clean ? false : null), POOL_WAIT)
+    for (const u of RPCS) {
+      poolHit(u, o, own).then(hit => {
+        if (hit) return end(true)
+        if (!clean) { clean = true; setTimeout(() => end(false), 300) }
+      }, () => {}).finally(() => { if (--left === 0) end(clean ? false : null) })
+    }
+  })
+}
+
 function guard (proto, reply, name) {
   if (!proto || proto.__forkGuard) return
   const send = proto.send
@@ -108,13 +137,22 @@ function guard (proto, reply, name) {
     if (!o) return send.call(this, data, ...rest)
     const t0 = Date.now()
     const dear = over(o);
-    (dear ? Promise.resolve(dear) : verdict(o).catch(() => null)).then(why => {
+    // Hang cho truoc (cham), storage sau cung (nhanh) de ket qua `used` van moi nhat luc gui
+    let pool = ''
+    const check = async () => {
+      if (dear) return dear
+      const hit = await taken(o, req.params[0]).catch(() => null)
+      if (hit) return 'offer dang co lenh khac cho trong hang doi'
+      pool = hit === null ? ', khong doc duoc hang cho' : ', hang cho sach'
+      return verdict(o)
+    }
+    check().catch(() => null).then(why => {
       const ms = Date.now() - t0
       if (why) {
         log(`CHAN: ${why} (${ms} ms, ${name})`)
         return reply(this, JSON.stringify({ jsonrpc: '2.0', id: req.id, error: { code: 1010, message: 'Invalid Transaction', data: `fork guard: ${why}; not submitted` } }))
       }
-      log(why === null ? `gui, khong kiem duoc (${ms} ms, ${name})` : `gui, offer con tot (${ms} ms, ${name})`)
+      log(why === null ? `gui, khong kiem duoc (${ms} ms, ${name})${pool}` : `gui, offer con tot (${ms} ms, ${name})${pool}`)
       send.call(this, data, ...rest)
     }).catch(e => log('loi ' + (e && e.name)))
   }

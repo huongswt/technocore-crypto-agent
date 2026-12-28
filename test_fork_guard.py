@@ -27,7 +27,7 @@ w.send(JSON.stringify({ id: 42, method: 'author_submitAndWatchExtrinsic', params
 """
 
 
-def go(tmp_path, tx=TX, used=None, held=0, dead=False, cap=""):
+def go(tmp_path, tx=TX, used=None, held=0, dead=False, cap="", pool=(), env_extra=None):
     """Chay guard voi RPC gia. held = so cho dang giu trong 4 cho."""
     seen = []
 
@@ -37,6 +37,8 @@ def go(tmp_path, tx=TX, used=None, held=0, dead=False, cap=""):
             seen.append(q)
             if q["method"] == "chain_getHeader":
                 res = {"number": "0x64"}
+            elif q["method"] == "author_pendingExtrinsics":
+                res = list(pool) if pool is not None else None
             else:
                 rows = b"".join(bytes([i] * 32) + (10).to_bytes(8, "little") + (500).to_bytes(4, "little") for i in range(held))
                 v = {K["used"]: used, K["res"]: "0x" + (bytes([held << 2]) + rows).hex(),
@@ -53,7 +55,7 @@ def go(tmp_path, tx=TX, used=None, held=0, dead=False, cap=""):
     s = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     log = tmp_path / "g.log"
-    env = {**os.environ, "FORK_GUARD_LOG": str(log), "FORK_GUARD_RPC": f"http://127.0.0.1:{s.server_port}/", "NODE_OPTIONS": "", "FORK_ESCROW_MAX": cap}
+    env = {**os.environ, "FORK_GUARD_LOG": str(log), "FORK_GUARD_RPC": f"http://127.0.0.1:{s.server_port}/", "NODE_OPTIONS": "", "FORK_ESCROW_MAX": cap, **(env_extra or {})}
     try:
         p = subprocess.run([NODE, "-e", JS, g.SRC, tx], env=env, capture_output=True, text=True, timeout=30)
     finally:
@@ -167,3 +169,33 @@ def test_owner_cap_is_passed_to_the_guard(monkeypatch):
     cmd, logf, _ = g.prepare(SDK)
     assert "FORK_ESCROW_MAX=1.15" in cmd
     shutil.rmtree(os.path.dirname(logf))
+
+
+RIVAL = "0x" + (b"\xcd\x07\x84" + bytes([5] * 100) + b"\x67\x34" + OFFER + bytes([6] * 64) + MH + bytes(80)).hex()
+OTHER = RIVAL.replace(NON.hex(), "11" * 8)
+
+
+@need_node
+def test_offer_already_waiting_in_the_pool_is_not_sent(tmp_path):
+    out, log, _ = go(tmp_path, pool=[OTHER, RIVAL])
+    assert "SENT author" not in out and json.loads(out.split("MSG ")[1])["id"] == 42
+    assert "CHAN: offer dang co lenh khac cho" in log and RIVAL[:40] not in log
+
+
+@need_node
+def test_pool_with_other_offers_or_our_own_copy_still_sends(tmp_path):
+    out, log, _ = go(tmp_path, pool=[OTHER, TX])
+    assert "SENT author" in out and "hang cho sach" in log
+
+
+@need_node
+def test_unreadable_pool_keeps_the_old_check(tmp_path):
+    out, log, _ = go(tmp_path, pool=None)
+    assert "SENT author" in out and "offer con tot" in log and "khong doc duoc hang cho" in log
+    assert "SENT author" not in go(tmp_path, pool=None, used="0x01")[0]
+
+
+@need_node
+def test_pool_check_can_be_switched_off(tmp_path):
+    out, _, seen = go(tmp_path, pool=[RIVAL], env_extra={"FORK_GUARD_POOL_MS": "0"})
+    assert "SENT author" in out and "author_pendingExtrinsics" not in [q["method"] for q in seen]
