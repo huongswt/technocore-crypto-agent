@@ -238,7 +238,8 @@ def _fork_sweep_wrap(_orig):
                 return out
             sw = {k: v for k, v in dict(g.get("fork_sweep") or {}).items() if now - v[1] < 7 * 86400}
             # Kenh con trong pending ma loi rieng da BO (da gui rec_tx / het rec_tries) va im lang qua 3 gio -> cung quet.
-            pend = set()
+            # 28/12: GitHub chi giu 10 ghi chu moi buoc; moi kenh mot dong (8 dong/luot) lam mat ket qua mo kenh -> gop mot dong.
+            pend, stuck, dead = set(), [], []
             for p in (g.get("pending") or []):
                 if not isinstance(p, dict) or not p.get("channel"):
                     continue
@@ -246,8 +247,9 @@ def _fork_sweep_wrap(_orig):
                 if not (gave_up and now - int(p.get("rec_at") or p.get("ts") or now) >= 3 * 3600):
                     pend.add(str(p["channel"]).lower())
                     if str(p["channel"]).lower().startswith("0x"):
-                        print(f"::notice title=fork sweep::pending {str(p['channel'])[:12]} rec_tries={p.get('rec_tries')} "
-                              f"rec_tx={str(p.get('rec_tx') or '')[:12]} rec_at={p.get('rec_at')} err={str(p.get('error') or '')[:40]}")
+                        stuck.append(f"{str(p['channel'])[:12]} (lan {p.get('rec_tries') or 0}, {str(p.get('error') or '')[:40]})")
+            if stuck:
+                print(f"::notice title=fork sweep::{len(stuck)} kenh cho lay lai coc: " + ", ".join(stuck[:3]))
             todo, seen = [], []
             # 22/12: phi hoan that = 1.39 FLOP/kenh o he so 100x (do bang payment_queryInfo) -> chi doi khi coc > phi, khong thi lo.
             try:
@@ -264,7 +266,7 @@ def _fork_sweep_wrap(_orig):
                 t = sw.get(cid) or [0, 0]
                 seen.append(f"{cid[:12]}(lan {t[0]}/4, {'pending' if cid in pend else str(max(0, 3600 - (now - t[1]))) + ' s nua'})")
                 if cid and t[0] >= 4:
-                    print(f"::notice title=fork sweep::kenh {cid[:12]} van LOCKED sau 4/4 lan lay lai — can nguoi xem")
+                    dead.append(cid[:12])
                 if not cid or cid in pend or t[0] >= 4 or now - t[1] < 3600:
                     continue
                 if _rf is None or Decimal(int(r.get("escrow") or 0)) / 10 ** 18 <= _rf:
@@ -274,6 +276,8 @@ def _fork_sweep_wrap(_orig):
                 todo.append(cid)
                 log(f"[fork] quet explorer: kenh {cid[:12]}... LOCKED qua 3 gio -> thu lay lai escrow (lan {t[0] + 1}/4)")
             g["fork_sweep"] = sw
+            if dead:
+                print(f"::notice title=fork sweep::{len(dead)} kenh van LOCKED sau 4/4 lan lay lai — can nguoi xem: " + ", ".join(dead[:4]))
             if dear:
                 print(f"::notice title=fork sweep::hoan lay lai {dear} kenh: phi hoan ~{_rf if _rf is None else round(_rf, 2)} FLOP dat hon coc")
             if seen and not todo:
@@ -477,7 +481,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                     old.setdefault(k, os.environ.get(k))
                 os.environ.update(new)
                 r = _orig(state, *a, **kw)
-                print(f"::notice title=fork khong cho boarders::thu {len(rest)} miner khac dang co offer -> "
+                print(f"::warning title=fork khong cho boarders::thu {len(rest)} miner khac dang co offer -> "
                       + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
             return r
         finally:
