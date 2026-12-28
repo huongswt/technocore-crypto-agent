@@ -67,7 +67,7 @@ def test_group_goes_first_with_many_turns(monkeypatch):
 
 def test_nothing_opened_runs_as_before(monkeypatch):
     for miss in ("backoff", "paced"):
-        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "30", "off"), (2, "8", "on")])
+        assert _go(monkeypatch, [miss, "opened"]) == ("opened", [(1, "30", "off"), (2, "8", "off")])
 
 
 def test_a_failed_open_is_not_followed_by_a_second_call(monkeypatch):
@@ -76,7 +76,7 @@ def test_a_failed_open_is_not_followed_by_a_second_call(monkeypatch):
 
 def test_slow_unknown_or_other_miners_keep_eight_turns(monkeypatch):
     for kw in ({"caps": {B: 9000}}, {"caps": {}}, {"group": ()}):
-        assert _go(monkeypatch, ["opened"], **kw) == ("opened", [(2, "8", "on")])
+        assert _go(monkeypatch, ["opened"], **kw) == ("opened", [(2, "8", "off")])
 
 
 def test_rule_check_remembers_the_real_pace(monkeypatch):

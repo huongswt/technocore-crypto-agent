@@ -379,6 +379,17 @@ def _fork_others(r, state, before, hits):
     return [h for h in hits if "boarders" not in h[2]]
 
 
+def _fork_unrest(state, hits):
+    # Loi cho miner "khong co offer" nghi 5 phut; vua thay offer (hoac thu lai ngay trong luot) -> bo rieng lan nghi do.
+    # 28/12 01:55Z + 02:02Z: thu lai ma khong bo -> chac chan "backoff", mat offer
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    for h in hits:
+        st = (g.get("miners") or {}).get(_mkey(h[0]))
+        if isinstance(st, dict) and "offer" in str(st.get("wait_why") or ""):
+            st.pop("wait_until", None)
+            st.pop("wait_why", None)
+
+
 def _fork_group_first(_orig, state, a, kw, hits, before):
     # 28/12 chu vi: nhom miner nhieu luot di truoc, goi loi rieng voi so luot theo suc miner. None = chua mo gi, chay nhu cu
     names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS")
@@ -461,13 +472,12 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                       + (f"{len(hit)} miner co offer <= {cap} FLOP: " + ", ".join(h[0][:8] for h in hit) if hit
                          else "chua ai co offer vua tran"))
                 if hit:
-                    for h in hit:                        # luot truoc ghi "nghi vi khong co offer": gio da co -> bo lan nghi do
-                        st = (g.get("miners") or {}).get(_mkey(h[0]))
-                        if isinstance(st, dict) and "offer" in str(st.get("wait_why") or ""):
-                            st.pop("wait_until", None)
-                            st.pop("wait_why", None)
+                    _fork_unrest(state, hit)             # luot truoc ghi "nghi vi khong co offer": gio da co
                     new = {"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in hit),
                            "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in hit)}
+                    # 28/12: loi tu them miner boarders va hoi chung truoc, offer (song 20-160 s) mat trong luc do
+                    if (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() != "on":
+                        new["FLOP_DIRECT_AUTO_MINERS"] = "off"
                     old = {k: os.environ.get(k) for k in new}
                     os.environ.update(new)
         except Exception as e:
@@ -476,6 +486,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             before = (state.get(KEY) if isinstance(state.get(KEY), dict) else {}).get("last_attempt")
             r = _fork_group_first(_orig, state, a, kw, hit, before) if hit else None
             if r is None:
+                _fork_unrest(state, hit)
                 r = _orig(state, *a, **kw)
             rest = _fork_others(r, state, before, hit)
             if rest:                             # AUTO off: loi khong tu them lai miner nhom boarders vao danh sach
@@ -484,6 +495,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                 for k in new:
                     old.setdefault(k, os.environ.get(k))
                 os.environ.update(new)
+                _fork_unrest(state, rest)
                 r = _orig(state, *a, **kw)
                 print(f"::warning title=fork khong cho boarders::thu {len(rest)} miner khac dang co offer -> "
                       + (str(r.get("outcome")) if isinstance(r, dict) else "?"))

@@ -188,3 +188,25 @@ def test_boarders_wait_is_kept_when_switched_on_or_already_opened(monkeypatch):
     for r in ({"outcome": "paced", "detail": "daily pace"}, {"outcome": "paced", "detail": "boarders", "opened": 1},
               {"outcome": "opened", "detail": "boarders"}):
         assert len(_paced(monkeypatch, ("a.boarders.com.br", "b.x"), r)[1]) == 1
+
+
+def test_retry_in_the_same_run_drops_the_no_offer_hold_and_asks_only_hits(monkeypatch):
+    """28/12 02:02Z: lan goi dau ghi "nghi vi khong co offer", lan thu lai lien bi chinh lan nghi do chan -> backoff."""
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.setenv("FLOP_DIRECT_AUTO_MINERS", "on")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://a.boarders.com.br q {HX}; {B} https://b.x q {HX}")
+    monkeypatch.delenv("FORK_BOARDERS_WAIT", raising=False)
+    ns, auto = _ns(), []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        auto.append(os.environ["FLOP_DIRECT_AUTO_MINERS"])
+        ms = st.setdefault(fd.KEY, {}).setdefault("miners", {})
+        if (ms.get(fd._mkey(B)) or {}).get("wait_until"):
+            return {"outcome": "backoff"}
+        if len(auto) == 1:
+            ms[fd._mkey(B)] = {"wait_until": 9e9, "wait_why": "no offer"}
+            return {"outcome": "paced", "detail": "cho nhom miner boarders"}
+        return {"outcome": "opened"}
+    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row(1)], now=1000)
+    assert r["outcome"] == "opened" and auto == ["off", "off"]
