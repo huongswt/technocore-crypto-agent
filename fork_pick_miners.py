@@ -10,6 +10,7 @@ import os, re, sys, time, secrets
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
+import fork_long_group
 import fork_strict
 
 EXP = "https://testnet.flopscan.io/api"
@@ -165,12 +166,13 @@ def affordable_first(got, budget):
 
 
 def order_key(x, pref):
-    """Bac chat luong giu nguyen (14B, cap >= HIGH_CAP); trong cung bac: coc thap -> G_n -> nhom uu tien -> ti le PAID."""
+    """Bac chat luong giu nguyen (14B, cap >= HIGH_CAP); trong cung bac: nhom nhieu luot (28/12) -> coc thap -> G_n -> nhom uu tien -> ti le PAID."""
     a = x[2].split()[0]
-    return (-model_size(x[2]), -(CAP.get(a, 0) >= HIGH_CAP), esc_rank(a), -(GN.get(a, 0) // 1_000_000),
+    return (-model_size(x[2]), -(CAP.get(a, 0) >= HIGH_CAP), -(a in GROUP and CAP.get(a, 0) >= HIGH_CAP), esc_rank(a), -(GN.get(a, 0) // 1_000_000),
             pref.get(a, 999), -x[0], -x[1])
 
 
+GROUP = set(fork_long_group.members())   # 28/12 chu vi: nhom uu tien mo nhieu luot
 CAP = {}                 # 20/12: cap trung vi cua miner (tu FLOPScan)
 GN = {}                  # 21/12: G_n trung vi cac kenh PAID gan day cua miner
 HIGH_CAP = int(os.environ.get("FORK_HIGH_CAP") or 14000)   # 22/12: 7 luot can cap >= 14k (10M G_n); cap 11.8k chi 3.9M
@@ -368,6 +370,9 @@ def main():
     # 18/12 chu vi: nhom uu tien tu fork_rank_miners.py (moi 4 gio, >= 1000 phien/24h, >= 80% agent khac nhau, xep Gn/gio).
     # Chi doi THU TU: moi miner van phai qua het kiem tra (luat PAID, cap 0, offer, ready, model) nhu cu.
     pref = preferred()
+    pref = {**{a: 900 + i for i, a in enumerate(fork_long_group.members())}, **pref}
+    lg = [e.split()[1][8:] for _, _, e in got if e.split()[0] in GROUP]
+    print(f"::notice::fork pick: nhom nhieu luot: {len(lg)}/{len(GROUP)} miner dat luat luc nay" + (": " + ", ".join(lg[:8]) if lg else ""))
     got.sort(key=lambda x: order_key(x, pref))
     low = [f"{e.split()[1][8:]} {ESC[e.split()[0]]:.2f}" for _, _, e in got[:8] if e.split()[0] in ESC]
     if low:

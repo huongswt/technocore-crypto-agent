@@ -37,7 +37,9 @@ patch("canh phi", D, [("if high and (now - since < wait_max or recent_ok) and wa
 # (timeout job 80 phut).
 # 21/12 ban goc len 3000.0 (#413), 22/12 len 3400.0 (#415), 27/12 len dung 4500.0 (#457, timeout job 90 phut): giu nguyen.
 # 27/12 len 6300.0 (#458, timeout job 120 phut): giu nguyen, luot cua fork van theo FORK_RUN_BUDGET_SEC (6300).
-patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 6300.0\n", "DIRECT_BUDGET_MAX_SEC = 6300.0\n", 1)],
+# 28/12 len 7200.0 (#462, timeout job 135 phut): giu nguyen.
+patch("han luot 4500 s", A, [("DIRECT_BUDGET_MAX_SEC = 7200.0\n", "DIRECT_BUDGET_MAX_SEC = 7200.0\n", 1)],
+      [("DIRECT_BUDGET_MAX_SEC = 6300.0\n", "DIRECT_BUDGET_MAX_SEC = 6300.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 4500.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 3400.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
       [("DIRECT_BUDGET_MAX_SEC = 3000.0\n", "DIRECT_BUDGET_MAX_SEC = 4500.0\n", 1)],
@@ -369,6 +371,39 @@ def _fork_others(r, state, before, hits):
     return [h for h in hits if "boarders" not in h[2]]
 
 
+def _fork_group_first(_orig, state, a, kw, hits, before):
+    # 28/12 chu vi: nhom miner nhieu luot di truoc, goi loi rieng voi so luot theo suc miner. None = chua mo gi, chay nhu cu
+    names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS")
+    old = {k: os.environ.get(k) for k in names}
+    try:
+        import fork_long_group as _lg
+        import fork_strict as _fs
+        sel, n = _lg.plan(hits, kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"),
+                          float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: _fs.PACE.get(m, 0))
+        n, seen = _lg.accepted(n, config) if sel else (0, {})
+        if n <= int(_env("FLOP_DIRECT_TURNS") or 1):
+            return None
+        # AUTO off: loi khong tu them miner ngoai nhom vao lan goi nhieu luot nay
+        os.environ.update({"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in sel), "FLOP_DIRECT_AUTO_MINERS": "off",
+                           "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in sel), "FLOP_DIRECT_TURNS": str(n)})
+    except Exception as e:
+        for k, v in old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
+        return None
+    try:
+        r = _orig(state, *a, **kw)
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    print(f"::warning title=fork nhieu luot::{', '.join(h[0][:8] for h in sel)}: dat {n} luot (loi doc {seen}) -> "
+          + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
+            and g.get("last_attempt") == before and int(g.get("wait_until") or 0) <= time.time())
+    return None if idle or _fork_missed(r, state, before) else r
+
+
 def _fork_offer_wrap(_orig, sleep=time.sleep):
     # 26/12: 16:25-20:50 khong mo duoc kenh nao: truot offer la het luot, cho cau hinh + cham miner lai tu dau. Gio truot thi hoi lai.
     def hunt(state, *a, **kw):
@@ -431,7 +466,9 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             print(f"::notice title=fork offer::loi {type(e).__name__} — chay danh sach nhu cu")
         try:
             before = (state.get(KEY) if isinstance(state.get(KEY), dict) else {}).get("last_attempt")
-            r = _orig(state, *a, **kw)
+            r = _fork_group_first(_orig, state, a, kw, hit, before) if hit else None
+            if r is None:
+                r = _orig(state, *a, **kw)
             rest = _fork_others(r, state, before, hit)
             if rest:                             # AUTO off: loi khong tu them lai miner nhom boarders vao danh sach
                 new = {"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in rest), "FLOP_DIRECT_AUTO_MINERS": "off",

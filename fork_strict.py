@@ -337,6 +337,22 @@ def own_bad_channels(req=None, now=None):
 MODEL_14B = "0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce"
 MIN_CAP = int(os.environ.get("FORK_MIN_CAP") or 9000)   # 21/12 23:50: 6000 -> 9000: cap ~7k chi 1.4-2.6M G_n/kenh, cap >=12k ~7M, cung phi mo
 
+PACE = {}   # 28/12: toc do THAT (G_n/khoi) cua cac kenh PAID dai; fork_long_group dung de tinh so luot
+
+
+def pace_of(rows):
+    """Trung vi G_n / so khoi mo->chot cua kenh PAID >= 8M G_n; < 3 kenh -> 0. Cap ghi tren chain qua lac quan: latent-financial
+    cap 18k nhung 33M G_n mat ~5700 khoi (~6k/khoi); boarders cap 40k chay ~25k/khoi."""
+    v = []
+    for r in rows or []:
+        try:
+            gn, n = int(r["aggregateGn"]), int(r["statusBlockNumber"]) - int(r["openedBlock"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if r.get("paymentStatus") == "PAID" and gn >= 8_000_000 and n > 0:
+            v.append(gn / n)
+    return sorted(v)[(len(v) - 1) // 2] if len(v) >= 3 else 0
+
 
 def size_reason(rows):
     """21/12 chu vi: chi giu qwen3-14B; bo miner cap thap. Do 20/12: miner cap ~2.5-5k chi chay 1 luot/kenh (het thoi
@@ -347,6 +363,8 @@ def size_reason(rows):
         return f"model khong phai qwen3-14B ({mh[:10]}...)"
     caps = sorted(int(r.get("capGflopsPerSec") or 0) for r in rows[:20] if int(r.get("capGflopsPerSec") or 0) > 0)
     cap = caps[len(caps) // 2] if caps else 0
+    if rows[0].get("miner"):
+        PACE[rows[0]["miner"]] = min(cap, pace_of(rows))
     if caps and cap < MIN_CAP:
         return f"cap trung vi {cap} < {MIN_CAP} (chi kip 1 luot/kenh, it G_n)"
     return ""
