@@ -455,7 +455,7 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before):
     finally:
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
-    print(f"::warning title=fork nhieu luot::{', '.join(h[0][:8] for h in sel)}: dat {n} luot (loi doc {seen}) -> "
+    print(f"::warning title=fork nhieu luot::{', '.join(h[0][:8] for h in sel)}: dat {n} luot (loi doc {seen}, loi tu nhan {n}: {_lg.core_takes(n, config)}) -> "
           + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
@@ -574,7 +574,7 @@ if all(x in _d for x in ("def run_step(state", "offers_fn", "def _env(", "def _m
 else:
     print("::warning title=Fork patch::cho offer: khong thay run_step / offers_fn — bo qua")
 # 28/12: long30 bat tu 20:36 27/12 ma kenh khoa 2400 khoi van dung o 8 luot. Chi in CO / KHONG, khong in ma loi rieng.
-print("::notice title=fork luot dai::loi rieng: " + ", ".join(
+print("::warning title=fork luot dai::loi rieng: " + ", ".join(
     f"{w} {'co' if w in _d else 'KHONG'}" for w in ("FLOP_DIRECT_FAST_TURNS", "long12", "long30", "2400"))
     + "; ten gia tri dang longN: " + (" ".join(sorted(set(__import__("re").findall(r"\blong\d+\b", _d)))) or "khong co"))
 # 14/12 20:16: cong faucet chay DAU luot, bot mo phien 173.72 FLOP trong luot roi moi xin -> faucet chi tra 88 (con cho

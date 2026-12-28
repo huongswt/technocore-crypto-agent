@@ -103,7 +103,13 @@ def uncapped(config):
         if len(errs2) < len(errs) and isinstance(cfg2, dict) and cfg2.get("turns") == MOST:
             return {**cfg2, "turns": want}, errs2
         return cfg, errs
+    wrapped.core = config
     return wrapped
+
+
+def core_takes(n, config):
+    """'co' / 'KHONG': loi rieng (chua noi tran) tu nhan n luot hay khong. 'co' -> uncapped() khong can lam gi."""
+    return "co" if accepted(n, getattr(config, "core", config))[0] == n else "KHONG"
 
 
 def accepted(want, config):

@@ -247,3 +247,13 @@ def test_patched_core_replaces_config():
     src = open("fork_patch.py", encoding="utf-8").read()
     op = src[src.index("# --- fork: cho offer (boc run_step) ---"):]
     assert "config = _flg.uncapped(config)" in op[:op.index("run_step = _fork_offer_wrap(run_step)\n'''")]
+
+
+def test_reports_whether_the_core_takes_the_turns_by_itself(monkeypatch):
+    monkeypatch.setenv("FLOP_DIRECT_TURNS", "8")
+    wrapped = g.uncapped(_core_config())
+    assert g.core_takes(30, wrapped) == "KHONG" and g.core_takes(16, wrapped) == "co"
+
+    def new_core():                                  # loi moi nhan 30: khong bi dung toi
+        return {"turns": int(os.environ["FLOP_DIRECT_TURNS"])}, []
+    assert g.core_takes(30, g.uncapped(new_core)) == "co" and g.accepted(30, g.uncapped(new_core)) == (30, {"turns": 30})
