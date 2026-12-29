@@ -199,3 +199,25 @@ def test_unreadable_pool_keeps_the_old_check(tmp_path):
 def test_pool_check_can_be_switched_off(tmp_path):
     out, _, seen = go(tmp_path, pool=[RIVAL], env_extra={"FORK_GUARD_POOL_MS": "0"})
     assert "SENT author" in out and "author_pendingExtrinsics" not in [q["method"] for q in seen]
+
+
+def signed(tip, era=b"\x05\x00", nonce=b"\x04", sig=b"\x01" + bytes([7] * 64)):
+    """Lenh mo cua vi khac, dau lenh dung khuon that; `tip` la compact."""
+    body = b"\x84\x00" + bytes([5] * 32) + sig + era + nonce + tip + b"\x00\x67\x34" + OFFER + bytes([6] * 64) + MH
+    return "0x" + (((len(body) << 2) | 1).to_bytes(2, "little") + body).hex()
+
+
+BIG = b"\x13" + (58 * 10 ** 15).to_bytes(8, "little")              # 0,058 FLOP
+
+
+@need_node
+def test_rival_without_a_tip_does_not_block_the_offer(tmp_path):
+    out, log, _ = go(tmp_path, pool=[signed(b"\x00"), signed(b"\x00", era=b"\x00", nonce=b"\x15\x01")])
+    assert "SENT author" in out and "hang cho sach" in log
+
+
+@need_node
+def test_rival_with_a_tip_still_blocks_even_behind_a_free_one(tmp_path):
+    for rival in (signed(BIG), signed(b"\x04"), signed(BIG, era=b"\x00"), signed(BIG, sig=b"\x02" + bytes([7] * 65))):
+        out, log, _ = go(tmp_path, pool=[signed(b"\x00"), rival])
+        assert "SENT author" not in out and "CHAN: offer dang co lenh khac cho" in log

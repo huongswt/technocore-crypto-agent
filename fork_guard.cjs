@@ -95,13 +95,32 @@ function verdict (o) {
 
 // 28/12: 6/7 lenh mo hong tu 26/12 la do lenh cua agent khac (cung miner + nonce offer) vao chain 1-6 khoi truoc lenh cua minh; ho ky
 // truoc nen lenh da nam trong hang cho luc minh gui, nhung storage chua doi -> phep kiem `used` van bao con tot. Trong 32 lenh mo tot chi ~2 bi chan nham.
+// 30/12: lenh mo tip 0 nam cho nhung khong vao khoi: 0/1065 trong hai lan do (12 phut), lenh co tip ~36%; 213/305 offer coc <= 1.5 chi co lenh
+// tip 0 cho -> truoc do bi chan nham. Doc tip: do dai | 84 00 | vi 32 | loai chu ky + 64/65 | era 1-2 | nonce | tip. La dang -> null (van chan).
+function tipOf (hex) {
+  try {
+    const b = Buffer.from(hex.slice(2, 402), 'hex')
+    const size = i => [1, 2, 4][b[i] & 3] || (b[i] >> 2) + 5
+    let i = size(0)
+    if (b[i] !== 0x84 || b[i + 1] !== 0 || b[i + 34] > 2) return null
+    i += 35 + (b[i + 34] === 2 ? 65 : 64)
+    i += b[i] === 0 ? 1 : 2
+    i += size(i)
+    const n = size(i)
+    if (!(i + n < b.length)) return null
+    let v = 0n
+    for (let k = n - 1; k >= 0; k--) v = (v << 8n) | BigInt(b[i + k])
+    return (b[i] & 3) === 3 ? v >> 8n : v >> 2n
+  } catch { return null }
+}
+
 async function poolHit (url, o, own) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"author_pendingExtrinsics","params":[]}', signal: AbortSignal.timeout(POOL_WAIT) })
   const t = await r.text(), n = o.nonce.toString('hex'), m = o.miner.toString('hex')
   if (!/"result"\s*:\s*\[/.test(t)) throw new Error('khong doc duoc hang cho')
   for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + 1)) {
     const x = t.slice(t.lastIndexOf('"', i) + 1, t.indexOf('"', i))
-    if (x.includes(m) && x !== own.toLowerCase()) return true // chinh lenh nay gui lai (noi lai mang) thi khong tinh
+    if (x.includes(m) && x !== own.toLowerCase() && tipOf(x) !== 0n) return true // chinh lenh nay gui lai (noi lai mang) thi khong tinh
   }
   return false
 }
@@ -173,4 +192,4 @@ try {
   try { Module.createRequire('/app/package.json')('ws') } catch {}
   log('nap node ' + process.version + (globalThis.WebSocket ? '' : ' (khong co WebSocket san)'))
 } catch (e) { log('khong nap duoc: ' + (e && e.name)) }
-if (process.env.FORK_GUARD_TEST) module.exports = { b2, parse, key, free }
+if (process.env.FORK_GUARD_TEST) module.exports = { b2, parse, key, free, tipOf }
