@@ -103,7 +103,7 @@ def test_workflow_long_channel_settings():
     al = open(".github/workflows/miner_autolist.yml", encoding="utf-8").read()
     for f in (wf, al):
         assert "FLOP_DIRECT_ESCROW_FROM_OFFER: ${{ vars.FORK_ESCROW_FROM_OFFER || 'on' }}" in f
-        assert "FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.15' }}" in f
+        assert "FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.5' }}" in f
         assert "FLOP_DIRECT_TURNS: ${{ vars.FORK_TURNS || '8' }}" in f
         assert "FLOP_DIRECT_MAX_DURATION_SEC: ${{ vars.FLOP_DIRECT_MAX_DURATION_SEC || '1200' }}" in f
     # 27/12 chu vi: 30 luot o miner khoa dai; job autolist chi co 50 phut nen giu 2600

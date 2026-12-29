@@ -70,7 +70,7 @@ def from_offer():
 def _nums(fee_fn, per_mult):
     e = os.environ.get
     return (Decimal(str(fee_fn())) / per_mult(), Decimal(e("FLOP_DIRECT_FEE_RESERVE") or "0"), Decimal(e("FORK_KEEP_FLOP") or "5"),
-            Decimal(e("FLOP_DIRECT_MAX_FLOP") or "1.15"))
+            Decimal(e("FLOP_DIRECT_MAX_FLOP") or "1.5"))
 
 
 def single_start(fn, fee_fn, per_mult):

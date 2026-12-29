@@ -34,7 +34,7 @@ PAGE = 100                                                     # 22/12: explorer
 MAX_PAGES = int(os.environ.get("FORK_RANK_MAX_PAGES") or 40)   # -> toi da 4000 kenh/miner
 HICAP_MIN = int(os.environ.get("FORK_RANK_HICAP_MIN") or os.environ.get("FORK_MIN_CAP") or 9000)
 HICAP_TOP = int(os.environ.get("FORK_RANK_HICAP_TOP") or 20)
-MAX_ESCROW = float(os.environ.get("FORK_RANK_MAX_ESCROW") or 1.15)   # coc co dinh cua fork (chu vi 22/12)
+MAX_ESCROW = float(os.environ.get("FORK_RANK_MAX_ESCROW") or 1.5)   # tran coc cua fork (chu vi 29/12)
 MIN_CHEAP = 5                                                  # can >= 5 kenh PAID gan day coc <= MAX_ESCROW: miner chi nhan 2-20 FLOP thi bo
 HICAP = []                                                     # rank() ghi nhom cong suat cao vao day
 BUDGET = float(os.environ.get("FORK_RANK_BUDGET_SEC") or 1500)
