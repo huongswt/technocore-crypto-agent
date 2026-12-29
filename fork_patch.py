@@ -352,15 +352,32 @@ def _fork_long_ok(entry, fn, cap):
         return False
 
 
+def _fork_mark(state):
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    return g.get("last_attempt"), repr(g.get("fail_run"))
+
+
+def _fork_free(state, before):
+    # Tu moc `before`: chua gui lenh mo nao, hoac lenh cuoi tu huy trong hang cho (khong mat phi, khong loi nao khac duoc dem).
+    # 29/12 12:25-13:31Z: 8/9 luot thu dung 1 lenh, bi nguoi khac gianh, roi nghi toi luot sau du vi con 31.81 FLOP.
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    last, fails = _fork_mark(state)
+    if last == before[0]:
+        return True
+    return fails == before[1] and any(
+        isinstance(st, dict) and "expired in the pool" in str(st.get("wait_why") or "")
+        and int(st.get("wait_until") or 0) > int(last or 0) for st in (g.get("miners") or {}).values())
+
+
 def _fork_missed(r, state, before):
-    # Luot vua roi chi TRUOT offer: chua goi CLI mo phien nao, khong ghi so gi -> duoc san tiep trong cung luot
+    # Luot vua roi chi TRUOT offer: khong mo kenh, khong mat phi, khong ghi so gi -> duoc san tiep trong cung luot
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     # 28/12 01:55Z: loi tra "paced" vi cho nhom boarders -> luot dung sau 6 phut du con gio; coi nhu truot offer, san tiep
     wait = (isinstance(r, dict) and r.get("outcome") == "paced" and "boarders" in str(r)
             and (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() != "on")
     return (isinstance(r, dict)
             and (wait or r.get("outcome") in ("no_offer", "backoff", "fork_strict", "not_ready", "offer_lookup_error"))
-            and not r.get("opened") and not r.get("booked") and g.get("last_attempt") == before
+            and not r.get("opened") and not r.get("booked") and _fork_free(state, before)
             and int(g.get("wait_until") or 0) <= time.time())
 
 
@@ -392,7 +409,7 @@ def _fork_others(r, state, before, hits):
     if (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() == "on" or not isinstance(r, dict):
         return []
     if (r.get("outcome") != "paced" or "boarders" not in str(r) or r.get("opened") or r.get("booked")
-            or g.get("last_attempt") != before or int(g.get("wait_until") or 0) > time.time()):
+            or not _fork_free(state, before) or int(g.get("wait_until") or 0) > time.time()):
         return []
     return [h for h in hits if "boarders" not in h[2]]
 
@@ -469,7 +486,7 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before):
           + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
-            and g.get("last_attempt") == before and int(g.get("wait_until") or 0) <= time.time())
+            and _fork_free(state, before) and int(g.get("wait_until") or 0) <= time.time())
     return r, bool(idle or _fork_missed(r, state, before))
 
 
@@ -479,8 +496,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
         clock, dl, n = kw.get("clock") or time.time, kw.get("deadline"), 1
         t0, now0 = clock(), int(kw.get("now") or time.time())
         while True:
-            g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
-            before = g.get("last_attempt")
+            before = _fork_mark(state)
             r = once(state, *a, **kw)
             if (kw.get("offers_fn") is None or not _fork_missed(r, state, before) or clock() - t0 > HUNT_SEC
                     or (dl is not None and dl - clock() < HUNT_LEFT)):
@@ -540,7 +556,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
         except Exception as e:
             print(f"::notice title=fork offer::loi {type(e).__name__} — chay danh sach nhu cu")
         try:
-            before = (state.get(KEY) if isinstance(state.get(KEY), dict) else {}).get("last_attempt")
+            before = _fork_mark(state)
             r, tried = _fork_group_first(_orig, state, a, kw, hit, before) if hit else (None, [])
             if tried:                            # ca buoc "miner khac" ben duoi cung khong mo cac miner nay voi 8 luot
                 gone = {h[0] for h in tried}

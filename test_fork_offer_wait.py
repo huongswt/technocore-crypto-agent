@@ -218,3 +218,37 @@ def test_retry_in_the_same_run_drops_the_no_offer_hold_and_asks_only_hits(monkey
         return {"outcome": "opened"}
     r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row(1)], now=1000)
     assert r["outcome"] == "opened" and auto == ["off", "off"]
+
+
+def _lost(monkeypatch, fee=False, why="open expired in the pool"):
+    """Loi gia: lan 1 gui lenh mo o A nhung bi gianh; lan 2 mo duoc o B."""
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://a.x q {HX}; {B} https://b.x q {HX}")
+    ns, t, seen = _ns(), [1000.0], []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        seen.append(os.environ["FLOP_DIRECT_MINERS"])
+        t[0] += 60
+        if len(seen) > 1:
+            return {"outcome": "opened", "opened": 1}
+        g = st.setdefault(fd.KEY, {})
+        g["last_attempt"] = k["now"]
+        g.setdefault("miners", {})[fd._mkey(A)] = {"wait_until": k["now"] + 360, "wait_why": why}
+        if fee:
+            fd.breaker_fail(g, A, "0x34", k["now"])
+        return {"outcome": "backoff"}
+    r = ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+        {}, offers_fn=lambda m, h: [_row(1)], now=1000, clock=lambda: t[0], deadline=10000)
+    return r["outcome"], seen
+
+
+def test_an_open_lost_in_the_pool_without_a_fee_keeps_hunting_other_miners(monkeypatch):
+    """29/12 12:25-13:31Z: moi luot chi thu 1 lenh mo roi nghi, du lenh tu huy khong mat phi."""
+    out, seen = _lost(monkeypatch)
+    assert out == "opened" and len(seen) == 2 and A not in seen[1] and B in seen[1]
+
+
+def test_a_failed_open_that_may_cost_a_fee_still_ends_the_run(monkeypatch):
+    assert len(_lost(monkeypatch, fee=True)[1]) == 1
+    assert len(_lost(monkeypatch, why="session failed")[1]) == 1
