@@ -1,7 +1,6 @@
 """Fork 28/12 (chu vi: "them nhom do, uu tien mo nhieu luot"): nhom miner da co phien 20-100M G_n o vi khac.
 
-Miner du dieu kien `long30` cua loi rieng (core_long): giu FLOP_DIRECT_TURNS=8, loi tu dung 30 luot. Miner nhom cham hon: goi loi
-MOT lan rieng voi FLOP_DIRECT_TURNS tinh theo suc miner. Khong mo duoc -> chay nhu cu voi cac miner KHAC (8 luot).
+Goi loi MOT lan rieng voi FLOP_DIRECT_TURNS tinh theo suc miner. Khong mo duoc -> chay nhu cu voi cac miner KHAC (8 luot).
 Moi luat (>= 80% PAID, cho trong, coc <= tran, giu 5 FLOP...) van nhu cu: nhom nay chi doi THU TU va SO LUOT."""
 import os
 import re
@@ -85,12 +84,13 @@ def plan(hits, fn, cap_flop, timeout, pace_of, group=None, most=None):
         if h[0] in group:
             try:
                 pace, lock = pace_of(h[0]), lock_of(fn(h[0], h[1]), cap_flop)
-                if most > SAFE and core_long(h[0], pace, lock):
-                    own.append(h)
-                    continue
                 n = turns_for(pace, lock, timeout, most)
                 if n > SAFE:                     # phien rat dai: tinh toc do that cham hon 10% cho chac
                     n = max(SAFE, turns_for(pace * 0.9, lock, timeout, most))
+                # 29/12: de loi tu chon thi loi chi dung 8 luot (17:27 5HpfwAa7: 11.5M G_n; phien tu dat 18-19 luot: 26-27M)
+                if n < MIN_TURNS and most > SAFE and core_long(h[0], pace, lock):
+                    own.append(h)
+                    continue
             except Exception:
                 n = 0
             if n >= MIN_TURNS:

@@ -234,14 +234,18 @@ def test_core_picks_thirty_only_for_fast_miners_with_long_offers(monkeypatch):
     assert not g.core_long(A, 40000, 2400)
 
 
-def test_core_choice_keeps_eight_in_the_setting(monkeypatch):
+def test_turns_are_set_even_when_the_core_could_choose(monkeypatch):
+    """29/12 17:27: de loi tu chon thi 5HpfwAa7 (uu tien cua loi, toc do 23844) chi mo 8 luot."""
     monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
     monkeypatch.delenv("FORK_CORE_LONG", raising=False)
     kw = {"allowed": True, "deadline": 9000.0}
-    assert _go(monkeypatch, ["opened"], **kw)[1] == [(1, "8", "off")]                          # chi miner nhom, loi tu chon
+    assert _go(monkeypatch, ["opened"], **kw)[1] == [(1, "30", "off")]
     assert "FORK_CORE_LONG" not in os.environ
     assert _go(monkeypatch, ["opened"], deadline=9000.0)[1] == [(1, "16", "off")]              # cau dao ngat: 16 luot
     assert _go(monkeypatch, ["opened"], caps={A: 40000, B: 29000}, **kw)[1] == [(1, "25", "off")]
+    monkeypatch.setattr(g, "need", lambda m, core=None: 12000)
+    assert _go(monkeypatch, ["opened"], caps={A: 40000, B: 23844}, **kw)[1] == [(1, "20", "off")]
+    assert _go(monkeypatch, ["opened"], caps={A: 40000, B: 12000}, **kw)[1] == [(1, "8", "off")]   # tinh ra < 12 luot: loi tu chon
 
 
 def test_core_choice_lets_seventy_percent_miners_in(monkeypatch):
