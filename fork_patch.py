@@ -325,6 +325,30 @@ def _fork_cheap(rows, cap):
     return False
 
 
+def _fork_usable(e, rows, cap):
+    # 30/12: 5Dc82XCn chi chao offer khoa 3600 khoi -> vong hoi dung ngay vi "co offer re", loi bo vi phien 8 luot can khoa <= 1297
+    # khoi; >= 3 luot lien hong the du vi 32 FLOP. Offer re phai la offer NGAN, hoac miner du suc chay phien dai.
+    locks = []
+    for r in rows or []:
+        if _fork_cheap([r], cap):
+            try:
+                locks.append(int(r["offer"].get("maxDuration") or 0))
+            except (TypeError, ValueError):
+                locks.append(0)                  # khong doc duoc -> de loi tu kiem nhu cu
+    if not locks:
+        return False
+    if min(locks) <= int(_env("FORK_SHORT_LOCK") or 1297):
+        return True
+    try:
+        import fork_long_group as _lg
+        import fork_strict as _fs
+        pace = _fs.PACE.get(e[0], 0)
+        return bool(_lg.core_long(e[0], pace, min(locks))
+                    or _lg.plan([e], lambda *_: rows, cap, float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: pace))
+    except Exception:
+        return True
+
+
 def _fork_rule_ok(miner):
     # 26/12: miner co offer re nhung khong con dat luat (PAID, het han...) lam vong cho dung som, loi bo ngay -> mat luot
     try:
@@ -387,7 +411,8 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok
 
     def one(e):
         try:
-            return _fork_cheap(fn(e[0], e[1]), cap) and ok(e[0])
+            rows = fn(e[0], e[1])
+            return _fork_cheap(rows, cap) and ok(e[0]) and _fork_usable(e, rows, cap)
         except Exception:
             return False
     t0 = clock()

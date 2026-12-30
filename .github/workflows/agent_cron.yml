@@ -596,7 +596,7 @@ jobs:
           FLOP_DIRECT_PACE_WINDOW_H: ${{ vars.FLOP_DIRECT_PACE_WINDOW_H }}
           FLOP_DIRECT_PACE_JITTER_PCT: ${{ vars.FLOP_DIRECT_PACE_JITTER_PCT }}
           # Fork 22/12: kenh chi chot khi da troi >= G_n / cap khoi (~1,53 s/khoi); offer cho toi 1200 KHOI (~31 phut).
-          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '3650' }}
+          FLOP_DIRECT_TIMEOUT_SEC: ${{ vars.FORK_TIMEOUT_SEC || '4500' }}  # 30/12: 3650 s chi du 20-23 luot voi miner ~25k G_n/khoi; 4500 s du 30
           # offer (mặc định) = chỉ dùng offer có chữ ký của miner. auto/force có thể mở kênh cưỡng bức (khoá
           # FLOP tới hạn nếu miner không xác nhận) -> cần thêm FLOP_DIRECT_ALLOW_FORCE=on.
           FLOP_DIRECT_VIA: ${{ vars.FLOP_DIRECT_VIA }}

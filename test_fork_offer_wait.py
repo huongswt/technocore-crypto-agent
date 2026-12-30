@@ -252,3 +252,35 @@ def test_an_open_lost_in_the_pool_without_a_fee_keeps_hunting_other_miners(monke
 def test_a_failed_open_that_may_cost_a_fee_still_ends_the_run(monkeypatch):
     assert len(_lost(monkeypatch, fee=True)[1]) == 1
     assert len(_lost(monkeypatch, why="session failed")[1]) == 1
+
+
+def _long(v, blocks):
+    r = _row(v)
+    r["offer"].update(maxDuration=str(blocks), maxTurns=1024)
+    return r
+
+
+def test_offer_locked_too_long_for_a_slow_miner_does_not_end_the_wait(monkeypatch):
+    """30/12: 5Dc82XCn chi co offer khoa 3600 khoi, loi luon tu choi -> vong hoi phai cho miner khac."""
+    import fork_strict
+    monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
+    monkeypatch.setitem(fork_strict.PACE, A, 9452)
+    n = []
+
+    def fn(m, h):
+        n.append(m)
+        return [_long(1, 3600)] if m == A else [_long(1, 1200)] if n.count(B) >= 3 else []
+    assert _wait(fn) == (["b"], 8.0)
+    assert _wait(lambda m, h: [_long(1, 3600), _long(1, 1200)] if m == A else []) == (["a"], 0.0)
+    assert _wait(lambda m, h: [_long(1, 3600), _long(8, 1200)] if m == A else [], budget=10)[0] == []
+
+
+def test_long_offer_still_counts_when_the_miner_can_run_a_long_session(monkeypatch):
+    import fork_strict
+    monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
+    monkeypatch.setitem(fork_strict.PACE, A, 35000)         # loi tu chon 30 luot
+    assert _wait(lambda m, h: [_long(1, 2400)] if m == A else [])[0] == ["a"]
+    monkeypatch.setitem(fork_strict.PACE, A, 23000)         # miner nhom: so luot do fork dat
+    monkeypatch.setenv("FLOP_DIRECT_TIMEOUT_SEC", "3650")
+    monkeypatch.setattr(fork_long_group, "members", lambda *a: [A])
+    assert _wait(lambda m, h: [_long(1, 2400)] if m == A else [])[0] == ["a"]

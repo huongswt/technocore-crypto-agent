@@ -141,7 +141,7 @@ def long_ok(a, rows):
     """Miner thuoc nhom, muc 70% dang bat, va toc do that du cho >= 12 luot."""
     lg = fork_long_group
     try:
-        timeout = float(os.environ.get("FLOP_DIRECT_TIMEOUT_SEC") or os.environ.get("FORK_TIMEOUT_SEC") or 3650)
+        timeout = float(os.environ.get("FLOP_DIRECT_TIMEOUT_SEC") or os.environ.get("FORK_TIMEOUT_SEC") or 4500)
         return (a in GROUP and fork_strict.floor_rate(a, lg.MIN_TURNS) < fork_strict.MIN_RATE
                 and lg.turns_for(fork_strict.pace_of(rows), 2400, timeout) >= lg.MIN_TURNS)
     except Exception:

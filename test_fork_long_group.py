@@ -23,6 +23,7 @@ def test_turns_follow_miner_speed_and_lock():
     assert g.turns_for(40000, 2400, 3650, 30) == 30
     assert g.turns_for(12000, 14400, 3650, 30) < g.MIN_TURNS           # cho 3650 s khong kip 12 luot
     assert g.turns_for(40000, 1200, 3650, 30) == 21
+    assert g.turns_for(24500, 2400, 3650, 30) < 24 and g.turns_for(24500, 2400, 4500, 30) == 30
     assert g.turns_for(0, 2400, 3650, 30) == 0 and g.turns_for(40000, 300, 3650, 30) == 0
 
 
