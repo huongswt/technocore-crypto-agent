@@ -201,3 +201,18 @@ def test_long_channel_room_keeps_five_flop(monkeypatch):
     monkeypatch.setenv("FLOP_DIRECT_FEE_RESERVE", "1000000")
     assert fcg.long_room(lambda a: 10, fee, per) == "0"
     assert fcg.long_room(lambda a: 1 / 0, fee, per) == "0"
+
+
+def test_patch_step_installs_every_guard(tmp_path):
+    """30/12 14:59-16:50: chu thich co ten fork_core_guard lam buoc va tuong da gan phan giu 5 FLOP -> bo qua, khong ai hay."""
+    import shutil
+    import subprocess
+    import sys
+    for f in ("flop_direct.py", "agent_cron.py", "flop_agent_claim.py", "flop_gateway.py", "fork_patch.py"):
+        shutil.copy(f, tmp_path)
+    out = subprocess.run([sys.executable, "fork_patch.py"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
+                         env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}).stdout
+    src = (tmp_path / "flop_direct.py").read_text(encoding="utf-8")
+    assert "run_step = _fcg.wrap(run_step, fee_per_mult)" in src and "run_step = _fork_offer_wrap(run_step)" in src
+    assert "giu so du + doc kenh du phong: thieu" not in out
+    compile(src, "flop_direct.py", "exec")

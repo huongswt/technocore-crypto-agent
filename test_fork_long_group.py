@@ -321,7 +321,7 @@ def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), memb
 
 
 def test_three_flop_offer_opens_one_long_channel(monkeypatch):
-    assert _dear(monkeypatch)[1] == [(1, "30", "4", "4", "0", "1", [3])]
+    assert _dear(monkeypatch)[1] == [(1, "39", "4", "4", "0", "1", [3])]
 
 
 def test_costly_offer_is_refused_for_anything_else(monkeypatch):
@@ -332,7 +332,7 @@ def test_costly_offer_is_refused_for_anything_else(monkeypatch):
 
 def test_missed_costly_offer_never_falls_back_to_a_short_session(monkeypatch):
     r, got = _dear(monkeypatch, outcomes=("backoff", "opened"))
-    assert r["outcome"] == "opened" and [x[1:3] for x in got] == [("30", "4"), ("30", "4")]
+    assert r["outcome"] == "opened" and [x[1:3] for x in got] == [("39", "4"), ("39", "4")]
 
 
 def test_cheap_offer_keeps_the_low_ceiling(monkeypatch):
@@ -355,7 +355,7 @@ def test_short_offer_waits_for_a_long_one_but_not_forever(monkeypatch):
             {}, offers_fn=lambda m, h: [_row(1, 1200)] if m == A else [_row(3)] if t[0] - 1000 >= at else [],
             now=1000, clock=lambda: t[0], deadline=9000.0)
         return got
-    assert run(60) == [("30", 60)]
+    assert run(60) == [("39", 60)]
     assert run(9999) == [("8", 240)]                               # khong co phien dai: van mo phien ngan
     assert run(60, room="2") == [("8", 0)]                         # vi khong du coc 3: khong cho
 
@@ -366,3 +366,25 @@ def test_a_lost_offer_without_a_transaction_keeps_the_hunt(monkeypatch):
     assert ns["_fork_free"](st, (40, "None"))
     st[fd.KEY]["miners"]["x"]["wait_why"] = "settle failed"
     assert not ns["_fork_free"](st, (40, "None"))
+
+
+def test_costly_sessions_run_past_thirty_two_turns():
+    """30/12: nhom miner coc 3-4 FLOP da cho vi khac 60-156M G_n; 30 luot chi ~48M."""
+    assert [g.dear_turns(p, 3600, 4500) for p in (15000, 27000, 40000, 56000, 90000)] == [0, 30, 39, 55, 64]
+    assert g.dear_turns(56000, 1200, 4500) == 0 and g.dear_turns(0, 3600, 4500) == 0
+
+
+def test_core_turn_ceiling_is_lifted_for_one_call_only():
+    src = ("import os\nMAX_TURNS = 32\nOTHER = 32\ndef config():\n    n = int(os.environ['FLOP_DIRECT_TURNS'])\n"
+           "    return {'turns': n}, ['x'] if n > MAX_TURNS else []\n")
+    ns = {}
+    exec(src, ns)
+    os.environ["FLOP_DIRECT_TURNS"] = "8"
+    try:
+        assert g.accepted(55, ns["config"])[0] == 32                  # loi khong cho noi: ve 32
+        old = g.lift(ns["config"])
+        assert old == {"MAX_TURNS": 32} and ns["OTHER"] == 32 and g.accepted(55, ns["config"])[0] == 55
+        ns["config"].__globals__.update(old)
+        assert ns["MAX_TURNS"] == 32
+    finally:
+        os.environ.pop("FLOP_DIRECT_TURNS", None)

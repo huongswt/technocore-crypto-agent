@@ -378,7 +378,7 @@ def _fork_long_ok(entry, fn, cap):
 
 def _fork_dear(entry, rows, cap, left):
     # 30/12 chu vi "cho coc len 4": chi cho phien ~30 luot cua miner nhom (nhom nhanh doi dung 3 FLOP); phien thuong giu tran 1.5.
-    # -> so luot, 0 = khong mo. Vi phai du de sau coc + phi con >= 5 (FORK_LONG_ROOM do fork_core_guard tinh).
+    # -> so luot, 0 = khong mo. Vi phai du de sau coc + phi con >= 5 (FORK_LONG_ROOM: tinh o phan giu so du).
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
@@ -390,8 +390,7 @@ def _fork_dear(entry, rows, cap, left):
         if _fs.reason(entry[0], turns=_lg.MIN_TURNS):
             _LONG_NO[entry[0]] = time.time()
             return 0
-        got = _lg.plan([entry], lambda *_: rows, top, wait, lambda m: _fs.PACE.get(m, 0))
-        return got[0][1] if got and got[0][1] >= _lg.DEAR_TURNS else 0
+        return _lg.dear_turns(_fs.PACE.get(entry[0], 0), _lg.lock_of(rows, top), wait)
     except Exception:
         return 0
 
@@ -512,13 +511,15 @@ def _fork_group_first(_orig, state, a, kw, hits, before, dear=None):
 
 def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
     names = (*(extra or {}), "FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS", "FORK_CORE_LONG")
-    old = {k: os.environ.get(k) for k in names}
+    old, up = {k: os.environ.get(k) for k in names}, {}
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
+        up = _lg.lift(config) if want > 32 else {}
         base = int(_env("FLOP_DIRECT_TURNS") or 1)
         n = _lg.accepted(want, config)[0] if want else base      # want 0: giu 8, loi tu dung 30 (FAST_TURNS=long30)
-        if want and n <= base:
+        if want and n <= base or extra and n < _lg.DEAR_TURNS:
+            config.__globals__.update(up)
             return None, False
         # AUTO off: loi khong tu them miner ngoai nhom vao lan goi nhieu luot nay
         os.environ.update({"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in sel), "FLOP_DIRECT_AUTO_MINERS": "off",
@@ -528,6 +529,7 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
     except Exception as e:
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        config.__globals__.update(up)
         print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
         return None, False
     said, log0 = [], kw.get("log") or print
@@ -539,9 +541,10 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
     try:
         r = _orig(state, *a, **{**kw, "log": log})
     finally:
+        config.__globals__.update(up)
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
-    how = "loi tu chon" if not want else f"dat {n}"
+    how = "loi tu chon" if not want else f"dat {n}" + (f" (muon {want}, tran loi {len(up)} hang so)" if want > 32 else "")
     who = ", ".join(f"{h[0][:8]} (toc do {_fs.PACE.get(h[0], 0):.0f}, nguong {_lg.need(h[0])})" for h in sel)
     how += f" (tran coc {extra['FLOP_DIRECT_MAX_FLOP']})" if extra else ""
     print(f"::warning title=fork nhieu luot::{who}: {how} luot, loi dung {_lg.chosen(said) or 'chua mo'} -> "
@@ -678,6 +681,24 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
 
 run_step = _fork_offer_wrap(run_step)
 '''
+# 30/12: tran 32 luot cua loi co the la so viet thang trong phep so sanh (khong phai hang so) -> doi 32 thanh 128 o dung cac dong do.
+# Chi in SO dong. So luot that van do fork_long_group tinh; loi van tu dung som khi khong kip chot.
+import re as _re
+_d, _n = open(D, encoding="utf-8").read(), 0
+_out = []
+for _l in _d.split("\n"):
+    if (_re.search(r"turns", _l, _re.I) and _re.search(r"(<=?|>=?|min\(|max\(|,)\s*32(\.0)?\b(?!\s*\*)", _l)
+            and not _re.search(r"token|byte|hex|sleep|1024", _l, _re.I) and not _l.lstrip().startswith("#")):
+        _l, _k = _re.subn(r"(?<![\w.])32(\.0)?\b", "128", _l)
+        _n += _k
+    _out.append(_l)
+try:
+    compile("\n".join(_out), D, "exec")
+    if _n:
+        open(D, "w", encoding="utf-8").write("\n".join(_out))
+    print(f"fork patch: tran luot 32 -> 128: {_n} cho")
+except SyntaxError:
+    print("::warning title=Fork patch::tran luot: khong bien dich duoc — bo qua")
 _d = open(D, encoding="utf-8").read()
 if all(x in _d for x in ("def run_step(state", "offers_fn", "def _env(", "def _mkey(", "import time", "import os", "\nKEY = ", "Decimal")) and "_fork_offer_wrap" not in _d:
     try:
@@ -892,7 +913,7 @@ patch("kiem miner truoc moi phien", D, [(_k, _kn, 1), (_b, '    _fks_logged = se
 # 23/12: vi giu >= 5 khi mo 2 phien song song, va doc kenh du phong khi explorer 503 (fork_core_guard.py).
 _GW = "\n\n# --- fork: giu so du + doc kenh du phong ---\nimport fork_core_guard as _fcg\nrun_step = _fcg.wrap(run_step, fee_per_mult)\n"
 _d = open(D, encoding="utf-8").read()
-if "def run_step(state" in _d and "def fee_per_mult(" in _d and "fork_core_guard" not in _d:
+if "def run_step(state" in _d and "def fee_per_mult(" in _d and "import fork_core_guard" not in _d:
     open(D, "w", encoding="utf-8").write(_d.rstrip("\n") + "\n" + _GW)
     print("fork patch: giu so du + doc kenh du phong applied")
 else:

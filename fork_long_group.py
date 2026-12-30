@@ -13,6 +13,8 @@ SAFE = 16                        # cau dao: nhom vua lam hong 2 kenh cua vi -> t
 MOST = 30                        # loi rieng nhan 1..32 (tac gia xac nhan 28/12; log 14:42 "loi tu nhan 25: co")
 CORE_LOCK = 1800                 # loi tu chon 30 luot (FAST_TURNS=long30) khi MOI offer dung duoc dai tu 1800 khoi va miner du nhanh
 DEAR_TURNS = 28                  # 30/12 chu vi: coc tren 1.5 (toi 4) chi cho phien tu 28 luot
+DEAR_MOST = 64                   # 30/12: vi song bang faucet kiem 30-40 voucher/ngay nho kenh 100-230M G_n; nhom nay coc 3-4 da dat 60-156M
+DEAR_GN_PER_TURN = 1_650_000     # do 30/12: 20-23 luot = 1.56-1.62M G_n/luot (ngu canh dai dan)
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 
@@ -111,12 +113,31 @@ def chosen(lines):
     return got[-1] if got else None
 
 
+def dear_turns(pace, lock, timeout):
+    """So luot cho phien coc cao: hon MOST khi miner du nhanh; 0 = khong du DEAR_TURNS."""
+    if not pace or not lock:
+        return 0
+    blocks = min(int(lock), int(timeout / SEC_PER_BLOCK)) - MARGIN
+    n = min(DEAR_MOST, int(blocks * pace * 0.9 // DEAR_GN_PER_TURN))
+    if n <= MOST:
+        n = min(MOST, turns_for(pace * 0.9, lock, timeout, MOST))
+    return n if n >= DEAR_TURNS else 0
+
+
+def lift(config, top=128):
+    """Tran 32 luot cua loi (hang so ten co TURN) -> `top`, chi trong lan goi nay. Tra {ten: gia tri cu} de dat lai."""
+    g = getattr(config, "__globals__", None) or {}
+    old = {k: v for k, v in g.items() if type(v) in (int, float) and v == 32 and "TURN" in k.upper()}
+    g.update({k: type(v)(top) for k, v in old.items()})
+    return old
+
+
 def accepted(want, config):
     """So luot cao nhat <= want ma loi nhan (khong bao them loi cau hinh); 0 = khong muc nao."""
     old = os.environ.get("FLOP_DIRECT_TURNS")
     try:
         base = len(config()[1])
-        for n in dict.fromkeys([want] + [x for x in (24, 20, 16, 12) if x < want]):
+        for n in dict.fromkeys([want] + [x for x in (48, 32, 30, 24, 20, 16, 12) if x < want]):
             os.environ["FLOP_DIRECT_TURNS"] = str(n)
             cfg, errs = config()
             if len(errs) <= base:
