@@ -388,3 +388,16 @@ def test_core_turn_ceiling_is_lifted_for_one_call_only():
         assert ns["MAX_TURNS"] == 32
     finally:
         os.environ.pop("FLOP_DIRECT_TURNS", None)
+
+
+def test_costly_session_too_long_for_the_run_is_shortened(monkeypatch):
+    """30/12 17:20-17:57: 7 lan dat 53-59 luot deu 'run_budget' va khong thu it luot hon."""
+    r, got = _dear(monkeypatch, pace=60000, outcomes=("run_budget", "run_budget", "run_budget", "opened"))
+    assert r["outcome"] == "opened" and [x[1] for x in got] == ["59", "50", "46", "42"]
+    assert {x[2:6] for x in got} == {("4", "4", "0", "1")}
+
+
+def test_shortening_ends_and_never_goes_below_a_long_session(monkeypatch):
+    r, got = _dear(monkeypatch, pace=60000, outcomes=("run_budget",))
+    assert r["outcome"] == "run_budget" and [x[1] for x in got] == ["59", "50", "46", "42", "38", "34", "30", "28"]
+    assert g.fewer(28) == 0 and g.fewer(30) == 28

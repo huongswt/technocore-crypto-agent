@@ -124,6 +124,11 @@ def dear_turns(pace, lock, timeout):
     return n if n >= DEAR_TURNS else 0
 
 
+def fewer(n):
+    """Bac so luot ke duoi n cho phien coc cao khi loi bao khong du gio cua luot; 0 = het bac."""
+    return next((x for x in (50, 46, 42, 38, 34, 30, DEAR_TURNS) if x < n), 0)
+
+
 def lift(config, top=128):
     """Tran 32 luot cua loi (hang so ten co TURN) -> `top`, chi trong lan goi nay. Tra {ten: gia tri cu} de dat lai."""
     g = getattr(config, "__globals__", None) or {}

@@ -359,6 +359,7 @@ def _fork_rule_ok(miner):
 
 
 _LONG_NO = {}
+_LONG_FIT = [999]                     # so luot nhieu nhat con vua han cua LUOT CHAY nay
 
 
 def _fork_long_ok(entry, fn, cap):
@@ -496,9 +497,18 @@ def _fork_group_first(_orig, state, a, kw, hits, before, dear=None):
     top = _env("FORK_ESCROW_LONG")
     for h in sorted((h for h in hits if h[0] in dear), key=lambda h: -_fs.PACE.get(h[0], 0))[:4]:
         # tung miner mot, dung 1 kenh; OVERPAY 0: loi bo offer > 3 lan chi phi uoc tinh (~0.9 FLOP) -> se loai moi offer 3 FLOP
-        last, missed = _fork_group_call(_orig, state, a, kw, [h], dear[h[0]], before, {
-            "FLOP_DIRECT_MAX_FLOP": top, "FLOP_DIRECT_ESCROW_CAP": top, "FLOP_DIRECT_MAX_OVERPAY": "0", "FORK_ONE": "1",
-            "FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1"})
+        # 30/12 17:20-17:57: 7 lan dat 53-59 luot deu "run_budget" (loi chua gio theo SO LUOT, han luot 7200 s) -> ha so luot, thu lai ngay
+        want = min(dear[h[0]], _LONG_FIT[0])
+        while True:
+            last, missed = _fork_group_call(_orig, state, a, kw, [h], want, before, {
+                "FLOP_DIRECT_MAX_FLOP": top, "FLOP_DIRECT_ESCROW_CAP": top, "FLOP_DIRECT_MAX_OVERPAY": "0", "FORK_ONE": "1",
+                "FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1"})
+            less = _lg.fewer(want)
+            if not (less and isinstance(last, dict) and last.get("outcome") == "run_budget" and not last.get("opened")
+                    and not last.get("booked") and _fork_free(state, before)):
+                break
+            want = _LONG_FIT[0] = less
+            _fork_unrest(state, [h])
         if last is not None and not missed:
             return last, []
         _fork_unrest(state, [h])
@@ -547,7 +557,8 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
     how = "loi tu chon" if not want else f"dat {n}" + (f" (muon {want}, tran loi {len(up)} hang so)" if want > 32 else "")
     who = ", ".join(f"{h[0][:8]} (toc do {_fs.PACE.get(h[0], 0):.0f}, nguong {_lg.need(h[0])})" for h in sel)
     how += f" (tran coc {extra['FLOP_DIRECT_MAX_FLOP']})" if extra else ""
-    print(f"::warning title=fork nhieu luot::{who}: {how} luot, loi dung {_lg.chosen(said) or 'chua mo'} -> "
+    short = bool(extra) and isinstance(r, dict) and r.get("outcome") == "run_budget" and _lg.fewer(n)      # se thu it luot hon: khong ton ghi chu
+    print(("" if short else "::warning title=fork nhieu luot::") + f"{who}: {how} luot, loi dung {_lg.chosen(said) or 'chua mo'} -> "
           + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     idle = (isinstance(r, dict) and r.get("outcome") == "paced" and not r.get("opened") and not r.get("booked")
