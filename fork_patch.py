@@ -376,6 +376,26 @@ def _fork_long_ok(entry, fn, cap):
         return False
 
 
+def _fork_dear(entry, rows, cap, left):
+    # 30/12 chu vi "cho coc len 4": chi cho phien ~30 luot cua miner nhom (nhom nhanh doi dung 3 FLOP); phien thuong giu tran 1.5.
+    # -> so luot, 0 = khong mo. Vi phai du de sau coc + phi con >= 5 (FORK_LONG_ROOM do fork_core_guard tinh).
+    try:
+        import fork_long_group as _lg
+        import fork_strict as _fs
+        top = min(Decimal(_env("FORK_ESCROW_LONG") or "0"), Decimal(_env("FORK_LONG_ROOM") or "0"))
+        wait = float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0)
+        if (top <= cap or not _fork_cheap(rows, top) or left() < wait or entry[0] not in _lg.members()
+                or time.time() - _LONG_NO.get(entry[0], 0) < 180 or not _fs.long_allowed()):
+            return 0
+        if _fs.reason(entry[0], turns=_lg.MIN_TURNS):
+            _LONG_NO[entry[0]] = time.time()
+            return 0
+        got = _lg.plan([entry], lambda *_: rows, top, wait, lambda m: _fs.PACE.get(m, 0))
+        return got[0][1] if got and got[0][1] >= _lg.DEAR_TURNS else 0
+    except Exception:
+        return 0
+
+
 def _fork_mark(state):
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     return g.get("last_attempt"), repr(g.get("fail_run"))
@@ -405,14 +425,14 @@ def _fork_missed(r, state, before):
             and int(g.get("wait_until") or 0) <= time.time())
 
 
-def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok=lambda m: True):
+def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok=lambda m: True, dear=lambda e, rows: False):
     # entries: [(dia chi, model hash, muc goc)] theo thu tu bo chon -> cac muc dang co offer vua tran ([] = het gio)
     from concurrent.futures import ThreadPoolExecutor
 
     def one(e):
         try:
             rows = fn(e[0], e[1])
-            return _fork_cheap(rows, cap) and ok(e[0]) and _fork_usable(e, rows, cap)
+            return bool(_fork_cheap(rows, cap) and ok(e[0]) and _fork_usable(e, rows, cap)) or bool(dear(e, rows))
         except Exception:
             return False
     t0 = clock()
@@ -450,14 +470,15 @@ def _fork_unrest(state, hits):
             st.pop("wait_why", None)
 
 
-def _fork_group_first(_orig, state, a, kw, hits, before):
+def _fork_group_first(_orig, state, a, kw, hits, before, dear=None):
     # 28/12 chu vi: nhom miner nhieu luot di truoc. -> (ket qua, cac miner da thu phien dai ma truot offer); ket qua None = chua mo gi
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
         wait, dl = float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), kw.get("deadline")
         room = dl is None or dl - (kw.get("clock") or time.time)() >= wait      # luot sap het gio thi khong mo phien > 16 luot
-        tiers = _lg.plan(hits, kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"), wait, lambda m: _fs.PACE.get(m, 0),
+        dear = dear or {}
+        tiers = _lg.plan([h for h in hits if h[0] not in dear], kw["offers_fn"], Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0"), wait, lambda m: _fs.PACE.get(m, 0),
                          most=_lg.MOST if room and _fs.long_allowed() else _lg.SAFE)
     except Exception as e:
         print(f"::notice title=fork nhieu luot::loi {type(e).__name__} — chay nhu cu")
@@ -470,12 +491,24 @@ def _fork_group_first(_orig, state, a, kw, hits, before):
         if last is not None:
             tried += sel
         _fork_unrest(state, sel)
+    top = _env("FORK_ESCROW_LONG")
+    for h in sorted((h for h in hits if h[0] in dear), key=lambda h: -_fs.PACE.get(h[0], 0))[:4]:
+        # tung miner mot, dung 1 kenh; OVERPAY 0: loi bo offer > 3 lan chi phi uoc tinh (~0.9 FLOP) -> se loai moi offer 3 FLOP
+        last, missed = _fork_group_call(_orig, state, a, kw, [h], dear[h[0]], before, {
+            "FLOP_DIRECT_MAX_FLOP": top, "FLOP_DIRECT_ESCROW_CAP": top, "FLOP_DIRECT_MAX_OVERPAY": "0", "FORK_ONE": "1",
+            "FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1"})
+        if last is not None and not missed:
+            return last, []
+        _fork_unrest(state, [h])
+    if dear:                                     # khong bao gio mo cac miner nay o phien thuong
+        tried += [h for h in hits if h[0] in dear]
+        last = last if last is not None else {"outcome": "no_offer"}
     # 28/12 15:13: goi 26 luot truot offer, lan goi thuong ngay sau mo CUNG miner do voi 8 luot -> chi giu miner khac, vong sau thu lai
     return (last if tried and len(tried) >= len(hits) else None), tried
 
 
-def _fork_group_call(_orig, state, a, kw, sel, want, before):
-    names = ("FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS", "FORK_CORE_LONG")
+def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
+    names = (*(extra or {}), "FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS", "FORK_CORE_LONG")
     old = {k: os.environ.get(k) for k in names}
     try:
         import fork_long_group as _lg
@@ -486,7 +519,7 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before):
             return None, False
         # AUTO off: loi khong tu them miner ngoai nhom vao lan goi nhieu luot nay
         os.environ.update({"FLOP_DIRECT_MINERS": "; ".join(h[2] for h in sel), "FLOP_DIRECT_AUTO_MINERS": "off",
-                           "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in sel), "FLOP_DIRECT_TURNS": str(n)})
+                           "FLOP_DIRECT_PREFER_MINERS": ",".join(h[0] for h in sel), "FLOP_DIRECT_TURNS": str(n), **(extra or {})})
         if not want:
             os.environ["FORK_CORE_LONG"] = str(_lg.MOST)          # luat 70% chi cho phien >= 12 luot
     except Exception as e:
@@ -507,6 +540,7 @@ def _fork_group_call(_orig, state, a, kw, sel, want, before):
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     how = "loi tu chon" if not want else f"dat {n}"
     who = ", ".join(f"{h[0][:8]} (toc do {_fs.PACE.get(h[0], 0):.0f}, nguong {_lg.need(h[0])})" for h in sel)
+    how += f" (tran coc {extra['FLOP_DIRECT_MAX_FLOP']})" if extra else ""
     print(f"::warning title=fork nhieu luot::{who}: {how} luot, loi dung {_lg.chosen(said) or 'chua mo'} -> "
           + (str(r.get("outcome")) if isinstance(r, dict) else "?") + (" | " + " | ".join(dict.fromkeys(said[:4])) if said else ""))
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
@@ -534,7 +568,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             kw["now"] = now0 + int(clock() - t0)
 
     def once(state, *a, **kw):
-        fn, old, hit = kw.get("offers_fn"), {}, []
+        fn, old, hit, dear = kw.get("offers_fn"), {}, [], {}
         try:                                     # 25/12: bo offer da bi dung / miner het cho (doc chain) truoc khi mo
             import fork_chain_check as _cc
             if fn is not None and not getattr(fn, "_fork_chain", False):
@@ -564,10 +598,23 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                     return isinstance(st, dict) and int(st.get("wait_until") or 0) > now and "offer" not in str(st.get("wait_why") or "")
                 entries = [e for e in entries if not _held(e[0])] or entries
                 byaddr = {e[0]: e for e in entries}
-                hit = _fork_wait_offer(fn, entries, cap, clock, sleep, lambda: 9e9 if dl is None else dl - clock(),
-                                       ok=lambda m: _fork_rule_ok(m) or _fork_long_ok(byaddr[m], fn, cap))
+                left = lambda: 9e9 if dl is None else dl - clock()
+
+                def _dear(e, rows):
+                    n = _fork_dear(e, rows, cap, left)
+                    if n:
+                        dear[e[0]] = n
+                    return n
+                top = _env("FORK_ESCROW_LONG")
+                try:                             # chi trong luc HOI: cho thay offer toi tran cao; sau do tran ve nhu cu
+                    if top and Decimal(top) > cap:
+                        os.environ["FLOP_DIRECT_MAX_FLOP"] = top
+                    hit = _fork_wait_offer(fn, entries, cap, clock, sleep, left, dear=_dear,
+                                           ok=lambda m: _fork_rule_ok(m) or _fork_long_ok(byaddr[m], fn, cap))
+                finally:
+                    os.environ["FLOP_DIRECT_MAX_FLOP"] = str(cap)
                 print(f"::notice title=fork offer::hoi vong {len(entries)} miner trong {clock() - t0:.0f} s -> "
-                      + (f"{len(hit)} miner co offer <= {cap} FLOP: " + ", ".join(h[0][:8] for h in hit) if hit
+                      + (f"{len(hit)} miner co offer <= {cap} FLOP (* = phien dai, toi {top}): " + ", ".join(h[0][:8] + "*" * (h[0] in dear) for h in hit) if hit
                          else "chua ai co offer vua tran"))
                 if hit:
                     _fork_unrest(state, hit)             # luot truoc ghi "nghi vi khong co offer": gio da co
@@ -582,7 +629,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
             print(f"::notice title=fork offer::loi {type(e).__name__} — chay danh sach nhu cu")
         try:
             before = _fork_mark(state)
-            r, tried = _fork_group_first(_orig, state, a, kw, hit, before) if hit else (None, [])
+            r, tried = _fork_group_first(_orig, state, a, kw, hit, before, dear) if hit else (None, [])
             if tried:                            # ca buoc "miner khac" ben duoi cung khong mo cac miner nay voi 8 luot
                 gone = {h[0] for h in tried}
                 hit = [h for h in hit if h[0] not in gone]

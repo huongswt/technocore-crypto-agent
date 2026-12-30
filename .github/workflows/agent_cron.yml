@@ -525,6 +525,7 @@ jobs:
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
           FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.5' }}  # chu vi 24/12 'coc theo miner': day chi la TRAN, coc that = minEscrow cua offer
+          FORK_ESCROW_LONG: ${{ vars.FORK_ESCROW_LONG || '4' }}  # chu vi 30/12 'cho coc len 4': chi phien >= 28 luot cua miner nhom, con lai tran tren
           FORK_MIN_SESSION: "0.1"  # chu vi 24/12 10:35: coc theo muc miner doi (san 0.5 de du dieu kien faucet, tran 1.5 tu 29/12)
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '0' }}
           FORK_PROMPT_CHARS: ${{ vars.FORK_PROMPT_CHARS || '48000' }}  # 20/12: de toi da ~5000 chu (~12k token, vua ngu canh 32k)

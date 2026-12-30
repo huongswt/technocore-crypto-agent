@@ -85,6 +85,17 @@ def single_start(fn, fee_fn, per_mult):
         return None
 
 
+def long_room(fn, fee_fn, per_mult):
+    """30/12: coc cao nhat cho MOT kenh dai ma sau phi mo + tip vi van >= keep; "0" khi khong doc duoc hoac luot dang GIU."""
+    try:
+        mult, reserve, keep, _ = _nums(fee_fn, per_mult)
+        if reserve >= 1000 or not from_offer():
+            return "0"
+        return str(max(Decimal(0), Decimal(str(fn(WALLET))) - keep - OPEN_PER_MULT * mult - open_tip()))
+    except Exception:
+        return "0"
+
+
 def ready_guard(ready, fn, start):
     """Che do 1 kenh: lenh mo hong van mat phi (~1.3 FLOP) -> vi da tut thi khong thu miner nua trong luot."""
     def check(m):
@@ -114,7 +125,7 @@ def balance_guard(fn, fee_fn, per_mult, single=False):
             real = Decimal(str(b))
             mult, reserve, keep, top = _nums(fee_fn, per_mult)
             if from_offer():
-                one = single_balance(real, mult, reserve, top, keep, open_tip()) if single else None
+                one = single_balance(real, mult, reserve, top, keep, open_tip()) if single or os.environ.get("FORK_ONE") else None
                 out = offer_balance(real, mult, reserve, keep, open_tip()) if one is None else one
             else:
                 out = cap_balance(real, mult, reserve, top, keep, open_tip())
@@ -169,6 +180,8 @@ def wrap(orig, per_mult):
             kw["balance_fn"] = balance_guard(fn, kw.get("fee_fn"), per_mult, start is not None)
         if kw.get("fetch_channel") and kw.get("network") == "testnet":
             kw["fetch_channel"] = fetch_guard(kw["fetch_channel"])
+        if fn and os.environ.get("FORK_ESCROW_LONG"):
+            os.environ["FORK_LONG_ROOM"] = long_room(fn, kw.get("fee_fn"), per_mult)
         if start is not None:
             print(f"::notice title=fork mot kenh::vi {start:.2f} FLOP chi du 1 kenh -> luot nay mo toi da 1, vi van >= 5")
             if kw.get("ready_fn"):

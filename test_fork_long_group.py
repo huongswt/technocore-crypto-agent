@@ -286,3 +286,54 @@ def test_no_turn_cap_is_forced_on_the_core():
     yml = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     assert "uncapped" not in src
     assert "vars.FORK_TURNS || '8'" in yml and "vars.FLOP_DIRECT_FAST_TURNS || 'long30'" in yml and "vars.FORK_RUN_BUDGET_SEC || '7200'" in yml
+
+
+def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), members=(B,), allowed=True, deadline=9000.0):
+    """30/12 chu vi 'cho coc len 4': A (ngoai nhom) va B deu chao `price` FLOP."""
+    for k, v in {"MAX_FLOP": "1.5", "ESCROW_CAP": "1.6", "TIMEOUT_SEC": "4500", "TURNS": "8", "AUTO_MINERS": "on",
+                 "MINERS": f"{A} https://a q {HX}; {B} https://b q {HX}"}.items():
+        monkeypatch.setenv("FLOP_DIRECT_" + k, v)
+    monkeypatch.delenv("FLOP_DIRECT_MAX_OVERPAY", raising=False)
+    monkeypatch.setenv("FORK_ESCROW_LONG", "4")
+    monkeypatch.setenv("FORK_LONG_ROOM", room)
+    monkeypatch.setattr(g, "members", lambda path=None: list(members))
+    monkeypatch.setattr(g, "extra_entries", lambda have: [])
+    monkeypatch.setattr(fs, "PACE", {A: 40000, B: pace})
+    monkeypatch.setattr(fs, "long_allowed", lambda: allowed)
+    monkeypatch.setattr(fs, "reason", lambda m, turns=None: "")
+    ns, got, t = _ns(), [], [1000.0]
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        e = os.environ
+        seen = [int(r["offer"]["minEscrow"]) // 10 ** 18 for r in k["offers_fn"](B, HX)]
+        got.append((e["FLOP_DIRECT_MINERS"].count("https"), e["FLOP_DIRECT_TURNS"], e["FLOP_DIRECT_MAX_FLOP"], e["FLOP_DIRECT_ESCROW_CAP"],
+                    e.get("FLOP_DIRECT_MAX_OVERPAY"), e.get("FORK_ONE"), seen))
+        return {"outcome": outcomes[min(len(got), len(outcomes)) - 1]}
+    import fork_chain_check as cc
+    monkeypatch.setattr(cc, "usable", lambda m, rows, **k: rows)
+    r = ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+        {}, offers_fn=lambda m, h: [_row(price)], now=1000, clock=lambda: t[0], deadline=deadline)
+    e = os.environ
+    assert (e["FLOP_DIRECT_MAX_FLOP"], e["FLOP_DIRECT_ESCROW_CAP"], e["FLOP_DIRECT_TURNS"]) == ("1.5", "1.6", "8")
+    assert "FORK_ONE" not in e and "FLOP_DIRECT_MAX_OVERPAY" not in e
+    return r, got
+
+
+def test_three_flop_offer_opens_one_long_channel(monkeypatch):
+    assert _dear(monkeypatch)[1] == [(1, "30", "4", "4", "0", "1", [3])]
+
+
+def test_costly_offer_is_refused_for_anything_else(monkeypatch):
+    normal = (2, "8", "1.5", "1.6", None, None, [])                # loi chay nhu cu va KHONG thay offer 3 FLOP
+    for kw in ({"room": "2.9"}, {"room": "0"}, {"price": 5}, {"pace": 15000}, {"members": ()}, {"allowed": False}, {"deadline": 5000.0}):
+        assert set(map(str, _dear(monkeypatch, **kw)[1])) == {str(normal)}, kw
+
+
+def test_missed_costly_offer_never_falls_back_to_a_short_session(monkeypatch):
+    r, got = _dear(monkeypatch, outcomes=("backoff", "opened"))
+    assert r["outcome"] == "opened" and [x[1:3] for x in got] == [("30", "4"), ("30", "4")]
+
+
+def test_cheap_offer_keeps_the_low_ceiling(monkeypatch):
+    assert [x[1:4] for x in _dear(monkeypatch, price=1)[1]] == [("30", "1.5", "1.6")]

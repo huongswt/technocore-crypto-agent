@@ -12,6 +12,7 @@ SEC_PER_BLOCK = 2.0              # do 27/12: 1028 khoi trong 2073 s
 SAFE = 16                        # cau dao: nhom vua lam hong 2 kenh cua vi -> toi da 16 luot (fork_strict.long_ok)
 MOST = 30                        # loi rieng nhan 1..32 (tac gia xac nhan 28/12; log 14:42 "loi tu nhan 25: co")
 CORE_LOCK = 1800                 # loi tu chon 30 luot (FAST_TURNS=long30) khi MOI offer dung duoc dai tu 1800 khoi va miner du nhanh
+DEAR_TURNS = 28                  # 30/12 chu vi: coc tren 1.5 (toi 4) chi cho phien tu 28 luot
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 

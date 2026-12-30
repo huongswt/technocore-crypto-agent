@@ -184,3 +184,20 @@ def test_one_channel_mode_read_error_runs_as_before(monkeypatch):
     def bad(a):
         raise OSError
     assert g.wrap(lambda st, **k: os.environ["FLOP_DIRECT_PARALLEL"], lambda: D("0.01"))({}, balance_fn=bad, fee_fn=lambda: D(1)) == "2"
+
+
+def test_long_channel_room_keeps_five_flop(monkeypatch):
+    """30/12: coc toi 4 cho phien dai: vi 10 o 100x con cho 3.68; luot dang GIU hoac doc loi -> 0."""
+    import fork_core_guard as fcg
+    for k, v in (("FLOP_DIRECT_FEE_RESERVE", "5.39"), ("FLOP_DIRECT_MAX_FLOP", "4"), ("FLOP_DIRECT_OPEN_TIP", "0.15"),
+                 ("FLOP_DIRECT_ESCROW_FROM_OFFER", "on"), ("FORK_KEEP_FLOP", "5")):
+        monkeypatch.setenv(k, v)
+    fee, per = lambda: D("1.1"), lambda: D("0.011")
+    assert fcg.long_room(lambda a: 10, fee, per) .startswith("3.68")
+    monkeypatch.setenv("FORK_ONE", "1")
+    for bal in (9.4, 10, 14, 20, 32):                              # 1 kenh coc 3: bao du cho loi, sau khi mo vi van >= 5
+        said = D(str(fcg.balance_guard(lambda a: bal, fee, per)("x")))
+        assert said - D("5.39") - D("0.99") >= 3 and D(str(bal)) - 3 - D("1.32") >= 5
+    monkeypatch.setenv("FLOP_DIRECT_FEE_RESERVE", "1000000")
+    assert fcg.long_room(lambda a: 10, fee, per) == "0"
+    assert fcg.long_room(lambda a: 1 / 0, fee, per) == "0"
