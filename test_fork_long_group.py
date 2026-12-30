@@ -40,7 +40,7 @@ def test_accepted_steps_down_to_what_the_core_takes(monkeypatch):
     assert g.accepted(30, config) == (16, {"turns": 16}) and os.environ["FLOP_DIRECT_TURNS"] == "8"
 
 
-def _go(monkeypatch, outcomes, caps=None, group=(B,), allowed=False, deadline=3000.0):
+def _go(monkeypatch, outcomes, caps=None, group=(B,), allowed=False, deadline=3000.0, lock=2400):
     monkeypatch.setattr(fs, "long_allowed", lambda: allowed)
     monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
     monkeypatch.setenv("FLOP_DIRECT_TIMEOUT_SEC", "3650")
@@ -58,7 +58,7 @@ def _go(monkeypatch, outcomes, caps=None, group=(B,), allowed=False, deadline=30
         if o == "error":
             st[fd.KEY] = {"last_attempt": 5}
         return {"outcome": o}
-    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row()], now=1000, clock=lambda: 1000.0, deadline=deadline)
+    r = ns["_fork_offer_wrap"](core)({}, offers_fn=lambda m, h: [_row(lock=lock)], now=1000, clock=lambda: 1000.0, deadline=deadline)
     assert os.environ["FLOP_DIRECT_TURNS"] == "8" and os.environ["FLOP_DIRECT_AUTO_MINERS"] == "on"
     return r["outcome"], seen
 
@@ -78,7 +78,7 @@ def test_a_failed_open_is_not_followed_by_a_second_call(monkeypatch):
 
 def test_slow_unknown_or_other_miners_keep_eight_turns(monkeypatch):
     for kw in ({"caps": {B: 9000}}, {"caps": {}}, {"group": ()}):
-        assert _go(monkeypatch, ["opened"], **kw) == ("opened", [(2, "8", "off")])
+        assert _go(monkeypatch, ["opened"], **kw, lock=1200) == ("opened", [(2, "8", "off")])
 
 
 def test_rule_check_remembers_the_real_pace(monkeypatch):

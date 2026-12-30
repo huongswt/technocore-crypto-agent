@@ -343,7 +343,7 @@ def _fork_usable(e, rows, cap):
         import fork_long_group as _lg
         import fork_strict as _fs
         pace = _fs.PACE.get(e[0], 0)
-        return bool(_lg.core_long(e[0], pace, min(locks))
+        return bool(not pace or pace >= _lg.need(e[0])      # chua do duoc toc do -> de loi quyet nhu cu
                     or _lg.plan([e], lambda *_: rows, cap, float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0), lambda m: pace))
     except Exception:
         return True

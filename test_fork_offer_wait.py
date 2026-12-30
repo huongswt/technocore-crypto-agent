@@ -280,6 +280,8 @@ def test_long_offer_still_counts_when_the_miner_can_run_a_long_session(monkeypat
     monkeypatch.setenv("FLOP_DIRECT_FAST_TURNS", "long30")
     monkeypatch.setitem(fork_strict.PACE, A, 35000)         # loi tu chon 30 luot
     assert _wait(lambda m, h: [_long(1, 2400)] if m == A else [])[0] == ["a"]
+    monkeypatch.setitem(fork_strict.PACE, A, 0)             # chua do duoc toc do: khong loai
+    assert _wait(lambda m, h: [_long(1, 2400)] if m == A else [])[0] == ["a"]
     monkeypatch.setitem(fork_strict.PACE, A, 23000)         # miner nhom: so luot do fork dat
     monkeypatch.setenv("FLOP_DIRECT_TIMEOUT_SEC", "3650")
     monkeypatch.setattr(fork_long_group, "members", lambda *a: [A])
