@@ -337,3 +337,32 @@ def test_missed_costly_offer_never_falls_back_to_a_short_session(monkeypatch):
 
 def test_cheap_offer_keeps_the_low_ceiling(monkeypatch):
     assert [x[1:4] for x in _dear(monkeypatch, price=1)[1]] == [("30", "1.5", "1.6")]
+
+
+def test_short_offer_waits_for_a_long_one_but_not_forever(monkeypatch):
+    """30/12 15:25: vong hoi dung ngay khi thay 5DXBdwW8 (ngoai nhom, 8 luot) nen khong bao gio cho miner 3 FLOP."""
+    def run(at, room="8"):
+        t, got = [1000.0], []
+        _dear(monkeypatch, room=room)                              # dat moi truong
+        monkeypatch.setenv("FORK_LONG_ROOM", room)
+        ns = _ns()
+        ns["_fork_rule_ok"] = lambda m: True
+
+        def core(st, **k):
+            got.append((os.environ["FLOP_DIRECT_TURNS"], round(t[0] - 1000)))
+            return {"outcome": "opened", "opened": 1}
+        ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+            {}, offers_fn=lambda m, h: [_row(1, 1200)] if m == A else [_row(3)] if t[0] - 1000 >= at else [],
+            now=1000, clock=lambda: t[0], deadline=9000.0)
+        return got
+    assert run(60) == [("30", 60)]
+    assert run(9999) == [("8", 240)]                               # khong co phien dai: van mo phien ngan
+    assert run(60, room="2") == [("8", 0)]                         # vi khong du coc 3: khong cho
+
+
+def test_a_lost_offer_without_a_transaction_keeps_the_hunt(monkeypatch):
+    ns = _ns()
+    st = {fd.KEY: {"last_attempt": 50, "miners": {"x": {"wait_why": "no live offer (likely taken)", "wait_until": 350}}}}
+    assert ns["_fork_free"](st, (40, "None"))
+    st[fd.KEY]["miners"]["x"]["wait_why"] = "settle failed"
+    assert not ns["_fork_free"](st, (40, "None"))

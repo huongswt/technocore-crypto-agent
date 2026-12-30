@@ -152,6 +152,7 @@ def test_wrap_reports_cleans_up_and_survives_errors():
 def test_chain_note_is_a_notice_only_once():
     import fork_chain_check as fc
     out = []
+    fc._SAID.clear()
     fc._note(out.append, "bo miner thu-lap")
     fc._note(out.append, "bo miner thu-lap")
     assert out == ["::notice title=fork chain::bo miner thu-lap", "[fork chain] bo miner thu-lap"]

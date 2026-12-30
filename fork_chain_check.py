@@ -129,8 +129,8 @@ _SAID = set()
 
 
 def _note(log, msg):
-    """GitHub chi giu 10 notice moi buoc: cung mot dong lap lai thi chi ghi vao log thuong."""
-    log(("[fork chain] " if msg in _SAID else "::notice title=fork chain::") + msg)
+    """GitHub chi giu 10 notice moi buoc: 30/12 cac dong nay chiem het, che dong "fork offer" -> toi da 2 dong, con lai log thuong."""
+    log(("[fork chain] " if msg in _SAID or len(_SAID) >= 2 else "::notice title=fork chain::") + msg)
     _SAID.add(msg)
 
 

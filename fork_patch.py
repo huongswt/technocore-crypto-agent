@@ -408,8 +408,9 @@ def _fork_free(state, before):
     last, fails = _fork_mark(state)
     if last == before[0]:
         return True
+    # 30/12 09:10Z: CLI bao "no live signed offer ... No channel was submitted" (khong mat phi) -> luot bo cuoc sau 2 phut
     return fails == before[1] and any(
-        isinstance(st, dict) and "expired in the pool" in str(st.get("wait_why") or "")
+        isinstance(st, dict) and any(x in str(st.get("wait_why") or "") for x in ("expired in the pool", "no live offer"))
         and int(st.get("wait_until") or 0) > int(last or 0) for st in (g.get("miners") or {}).values())
 
 
@@ -425,7 +426,8 @@ def _fork_missed(r, state, before):
             and int(g.get("wait_until") or 0) <= time.time())
 
 
-def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok=lambda m: True, dear=lambda e, rows: False):
+def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok=lambda m: True, dear=lambda e, rows: False,
+                     good=lambda hit: True):
     # entries: [(dia chi, model hash, muc goc)] theo thu tu bo chon -> cac muc dang co offer vua tran ([] = het gio)
     from concurrent.futures import ThreadPoolExecutor
 
@@ -439,7 +441,8 @@ def _fork_wait_offer(fn, entries, cap, clock, sleep, left, budget=240, gap=4, ok
     with ThreadPoolExecutor(12) as ex:
         while True:
             hit = [e for e, ok in zip(entries, ex.map(one, entries)) if ok]
-            if hit or clock() - t0 + gap > budget or left() < 900:
+            # good: chi thay miner phien ngan ma vi du coc phien dai -> hoi tiep toi het budget (30/12)
+            if (hit and good(hit)) or clock() - t0 + gap > budget or left() < 900:
                 return hit
             sleep(gap)
 
@@ -605,11 +608,24 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                     if n:
                         dear[e[0]] = n
                     return n
+
+                def _good(hits):
+                    # 30/12: phien 8 luot coc 1 = 0.10 voucher/FLOP, phien 30 luot coc 3 = 0.20: cho phien dai truoc
+                    try:
+                        import fork_long_group as _lg
+                        import fork_strict as _fs
+                        if (min(Decimal(top or "0"), Decimal(_env("FORK_LONG_ROOM") or "0")) < 3 or not _fs.long_allowed()
+                                or left() < float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0) + 300):
+                            return True
+                        group = set(_lg.members())
+                        return any(h[0] in dear or h[0] in group for h in hits)
+                    except Exception:
+                        return True
                 top = _env("FORK_ESCROW_LONG")
                 try:                             # chi trong luc HOI: cho thay offer toi tran cao; sau do tran ve nhu cu
                     if top and Decimal(top) > cap:
                         os.environ["FLOP_DIRECT_MAX_FLOP"] = top
-                    hit = _fork_wait_offer(fn, entries, cap, clock, sleep, left, dear=_dear,
+                    hit = _fork_wait_offer(fn, entries, cap, clock, sleep, left, dear=_dear, good=_good,
                                            ok=lambda m: _fork_rule_ok(m) or _fork_long_ok(byaddr[m], fn, cap))
                 finally:
                     os.environ["FLOP_DIRECT_MAX_FLOP"] = str(cap)
