@@ -4414,7 +4414,7 @@ def test_fork_cli_image_supports_runtime_1014058():
     Image mặc định và image ghim trong workflow phải là cùng bản v0.1.848, có digest."""
     import pathlib
     import flop_direct
-    assert flop_direct.DEFAULT_IMAGE.startswith("ghcr.io/flop-labs/flop-core/cli:0.14.0@sha256:a95f278e")
+    assert flop_direct.DEFAULT_IMAGE.startswith("ghcr.io/flop-labs/flop-core/cli:0.15.0@sha256:dbb84e3c")
     wf = (pathlib.Path(__file__).parent / ".github" / "workflows" / "agent_cron.yml").read_text(encoding="utf-8")
     assert f'FLOP_DIRECT_IMAGE: "{flop_direct.DEFAULT_IMAGE}"' in wf
     assert "cli:v0.1.848@" not in wf

@@ -639,8 +639,8 @@ jobs:
           # Fork 16/12: v0.1.772 = SDK 0.17.2, nhận cả runtime 1014057 lẫn 1014049.
           # Fork 22/12: testnet lên runtime 1014058 -> v0.1.772 báo "CLI too old for chain runtime" (bot nghỉ, 0 kênh từ
           # 23:12); v0.1.825 vẫn SDK 0.17.2 (vẫn bị từ chối 18:40Z) -> v0.1.848 (build 21/12 19:22Z, SDK 0.18.0, nhận 1014058).
-          # Fork 28/12 (chu vi): 0.14.0 = v0.1.880, SDK 0.19.0, cung digest voi ban goc (#461); dong phien dai on hon.
-          FLOP_DIRECT_IMAGE: "ghcr.io/flop-labs/flop-core/cli:0.14.0@sha256:a95f278e961e51c2aaefb5df59ba75f5ac3c793afdc92efb13e35095f5fdd190"
+          # Fork 30/12: 0.15.0, SDK 0.19.1, cung digest voi ban goc (#471): mailbox giu cho offer 30 giay (lease=1), bot truoc hay mat offer vao tay vi khac.
+          FLOP_DIRECT_IMAGE: "ghcr.io/flop-labs/flop-core/cli:0.15.0@sha256:dbb84e3c71bcbbe4dadbe35aaa79e976fa486d1dc849b369f72a034e2f1bb8e1"
           # Mạng của container CLI: bridge (mặc định) | host (như trước, chỉ khi CLI cần dịch vụ trên chính máy chạy).
           FLOP_DIRECT_DOCKER_NETWORK: ${{ vars.FLOP_DIRECT_DOCKER_NETWORK }}
           # Bộ canh chi thật (testnet): báo Telegram sau N run liền không có phiên spent_onchain.
