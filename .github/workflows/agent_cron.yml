@@ -68,7 +68,8 @@ jobs:
     # Run thường ~1–2 phút; lượt có phiên MUA TRỰC TIẾP chờ miner settle tới FLOP_DIRECT_RUN_BUDGET_SEC
     # (trần 7200 s = 120 phút, xem DIRECT_BUDGET_MAX_SEC trong agent_cron.py). Mặc định GitHub là 6 GIỜ: một
     # run treo sẽ giữ hàng đợi `concurrency`. 135 phút đủ cho 120 phút + dựng môi trường/lưu cache + biên.
-    timeout-minutes: 135
+    # Fork 31/12: 135 -> 345: phien coc 20 FLOP toi 140 luot can han dai hon (fork_big.py EXTRA_SEC); phien thuong van han 7200 s.
+    timeout-minutes: 345
     env:
       # Có deploy key của lõi private không (fork không có secret này -> false). Secret không dùng trực tiếp trong `if:`.
       HAS_CORE: ${{ secrets.CORE_DEPLOY_KEY != '' }}
@@ -525,6 +526,8 @@ jobs:
           # Fork 11/12: faucet tra lai 2 x so da chi -> 1 FLOP moi phien de quay vong nhanh (miner nhanh doi toi thieu 0.9-1).
           # Fork 17/12 (chu vi chot): voucher tinh theo COMPUTE, khong theo coc -> coc 2 FLOP, de dai, 4096 token.
           FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.5' }}  # chu vi 24/12 'coc theo miner': day chi la TRAN, coc that = minEscrow cua offer
+          FORK_ESCROW_BIG: ${{ vars.FORK_ESCROW_BIG || '20' }}  # chu vi 31/12 'Cho coc 20': chi hai miner deepseek trong fork_big.py; 0 = tat
+          FORK_BIG_LIMIT: ${{ vars.FORK_BIG_LIMIT || '1' }}  # so phien coc 20 duoc mo; xem ket qua phien dau roi moi nang
           FORK_ESCROW_LONG: ${{ vars.FORK_ESCROW_LONG || '4' }}  # chu vi 30/12 'cho coc len 4': chi phien >= 28 luot cua miner nhom, con lai tran tren
           FORK_MIN_SESSION: "0.1"  # chu vi 24/12 10:35: coc theo muc miner doi (san 0.5 de du dieu kien faucet, tran 1.5 tu 29/12)
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '0' }}

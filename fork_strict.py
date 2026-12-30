@@ -407,6 +407,9 @@ def size_reason(rows):
     gian phien) -> ~1.3M G_n; cap >= 14k chay du luot -> 5-7M. Cung phi mo ~1.1 FLOP -> miner cap thap kem 4-5 lan.
     Lay tu cac kenh gan day cua miner (moi agent): model cua kenh moi nhat + cap trung vi (bo kenh cap 0)."""
     mh = str(rows[0].get("modelHash") or "")
+    import fork_big
+    if fork_big.ours(rows[0].get("miner"), mh):          # 31/12 chu vi "cho coc 20": chi hai miner deepseek nay duoc khac model
+        return ""
     if mh and mh != MODEL_14B:
         return f"model khong phai qwen3-14B ({mh[:10]}...)"
     caps = sorted(int(r.get("capGflopsPerSec") or 0) for r in rows[:20] if int(r.get("capGflopsPerSec") or 0) > 0)

@@ -546,6 +546,67 @@ def _fork_group_first(_orig, state, a, kw, hits, before, dear=None):
     return (last if tried and len(tried) >= len(hits) else None), tried
 
 
+_BIG_SAID = set()
+
+
+def _fork_big(_orig, state, a, kw, before):
+    # 31/12 chu vi "Cho coc 20": du tien thi chi tim mo phien coc 20 voi hai miner deepseek (fork_big.py). None = chay nhu cu.
+    import fork_big as _b
+    import fork_strict as _fs
+    fn, now = kw.get("offers_fn"), time.time()
+    g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+    if fn is None or int(g.get("wait_until") or 0) > now:
+        return None
+    do = _b.phase(state, float(_env("FORK_LONG_ROOM") or 0), now)
+    if not do:
+        return None
+    if do == "cho":
+        print("::notice title=fork coc 20::khong doc duoc cac kenh cua vi -> chua mo, thu lai")
+        return {"outcome": "no_offer"}
+    top, why, last = f"{_b.top():g}", [], None
+    dl = kw.get("deadline")
+    kw = {**kw, "deadline": None if dl is None else dl + _b.EXTRA_SEC}
+    for h in _b.entries():
+        bad, old = _fs.reason(h[0]), os.environ.get("FLOP_DIRECT_MAX_FLOP")
+        if bad:
+            why.append(f"{h[0][:8]}: {bad}")
+            continue
+        try:                                     # chi trong luc hoi: cho thay offer toi tran nay
+            os.environ["FLOP_DIRECT_MAX_FLOP"] = top
+            want = _b.fits(fn(h[0], h[1]))
+        except Exception as e:
+            want = 0
+            why.append(f"{h[0][:8]}: loi doc offer {type(e).__name__}")
+        finally:
+            os.environ.pop("FLOP_DIRECT_MAX_FLOP", None) if old is None else os.environ.__setitem__("FLOP_DIRECT_MAX_FLOP", old)
+        if not want:
+            why.append(f"{h[0][:8]}: chua co offer vua tran")
+            continue
+        _fork_unrest(state, [h])
+        while True:
+            last, missed = _fork_group_call(_orig, state, a, kw, [h], want, before, {
+                "FLOP_DIRECT_MAX_FLOP": top, "FLOP_DIRECT_ESCROW_CAP": top, "FLOP_DIRECT_MAX_OVERPAY": "0", "FORK_ONE": "1",
+                "FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1", "FLOP_DIRECT_MAX_DURATION_SEC": "2400"})
+            less = _lg_fewer(want)
+            if not (less and isinstance(last, dict) and last.get("outcome") == "run_budget" and not last.get("opened")
+                    and not last.get("booked") and _fork_free(state, before)):
+                break
+            want = less
+            _fork_unrest(state, [h])
+        if last is not None and not missed:
+            return last
+    why = " | ".join(why)
+    if why and why not in _BIG_SAID:             # san 15 phut: GitHub chi giu 10 ghi chu, moi ly do in mot lan
+        _BIG_SAID.add(why)
+        print("::notice title=fork coc 20::" + why)
+    return last if last is not None else {"outcome": "no_offer"}
+
+
+def _lg_fewer(n):
+    import fork_long_group as _lg
+    return _lg.fewer(n)
+
+
 def _fork_group_call(_orig, state, a, kw, sel, want, before, extra=None):
     names = (*(extra or {}), "FLOP_DIRECT_MINERS", "FLOP_DIRECT_PREFER_MINERS", "FLOP_DIRECT_AUTO_MINERS", "FLOP_DIRECT_TURNS", "FORK_CORE_LONG")
     old, up = {k: os.environ.get(k) for k in names}, {}
@@ -628,6 +689,16 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                 fn = kw["offers_fn"] = _cc.wrap(fn)
         except Exception as e:
             print(f"::notice title=fork chain::loi {type(e).__name__} — mo khong kiem chain")
+        mark0 = _fork_mark(state)
+        try:
+            r = _fork_big(_orig, state, a, kw, mark0)
+        except Exception as e:
+            if _fork_mark(state) != mark0:       # da gui lenh mo: khong duoc mo them gi trong luot nay
+                raise
+            print(f"::warning title=fork coc 20::loi {type(e).__name__} — chay nhu cu")
+            r = None
+        if r is not None:
+            return r
         try:
             cap = Decimal(_env("FLOP_DIRECT_MAX_FLOP") or "0")
             clock, dl, now = kw.get("clock") or time.time, kw.get("deadline"), int(kw.get("now") or time.time())
@@ -736,14 +807,14 @@ _out = []
 for _l in _d.split("\n"):
     if (_re.search(r"turns", _l, _re.I) and _re.search(r"(<=?|>=?|min\(|max\(|,)\s*32(\.0)?\b(?!\s*\*)", _l)
             and not _re.search(r"token|byte|hex|sleep|1024", _l, _re.I) and not _l.lstrip().startswith("#")):
-        _l, _k = _re.subn(r"(?<![\w.])32(\.0)?\b", "128", _l)
+        _l, _k = _re.subn(r"(?<![\w.])32(\.0)?\b", "160", _l)
         _n += _k
     _out.append(_l)
 try:
     compile("\n".join(_out), D, "exec")
     if _n:
         open(D, "w", encoding="utf-8").write("\n".join(_out))
-    print(f"fork patch: tran luot 32 -> 128: {_n} cho")
+    print(f"fork patch: tran luot 32 -> 160: {_n} cho")
 except SyntaxError:
     print("::warning title=Fork patch::tran luot: khong bien dich duoc — bo qua")
 _d = open(D, encoding="utf-8").read()

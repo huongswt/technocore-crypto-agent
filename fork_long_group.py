@@ -126,10 +126,10 @@ def dear_turns(pace, lock, timeout):
 
 def fewer(n):
     """Bac so luot ke duoi n cho phien coc cao khi loi bao khong du gio cua luot; 0 = het bac."""
-    return next((x for x in (50, 46, 42, 38, 34, 30, DEAR_TURNS) if x < n), 0)
+    return next((x for x in (120, 100, 80, 64, 50, 46, 42, 38, 34, 30, DEAR_TURNS) if x < n), 0)
 
 
-def lift(config, top=128):
+def lift(config, top=160):
     """Tran 32 luot cua loi (hang so ten co TURN) -> `top`, chi trong lan goi nay. Tra {ten: gia tri cu} de dat lai."""
     g = getattr(config, "__globals__", None) or {}
     old = {k: v for k, v in g.items() if type(v) in (int, float) and v == 32 and "TURN" in k.upper()}
@@ -142,7 +142,7 @@ def accepted(want, config):
     old = os.environ.get("FLOP_DIRECT_TURNS")
     try:
         base = len(config()[1])
-        for n in dict.fromkeys([want] + [x for x in (48, 32, 30, 24, 20, 16, 12) if x < want]):
+        for n in dict.fromkeys([want] + [x for x in (120, 100, 80, 64, 48, 32, 30, 24, 20, 16, 12) if x < want]):
             os.environ["FLOP_DIRECT_TURNS"] = str(n)
             cfg, errs = config()
             if len(errs) <= base:
