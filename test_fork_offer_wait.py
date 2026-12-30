@@ -286,3 +286,43 @@ def test_long_offer_still_counts_when_the_miner_can_run_a_long_session(monkeypat
     monkeypatch.setenv("FLOP_DIRECT_TIMEOUT_SEC", "3650")
     monkeypatch.setattr(fork_long_group, "members", lambda *a: [A])
     assert _wait(lambda m, h: [_long(1, 2400)] if m == A else [])[0] == ["a"]
+
+
+FREE = ("[direct] phiên với miner {}… thất bại (mã 1): open_expired: the opening transaction expired in the pool before reaching a block; "
+        "no fee was charged — no channel was opened")
+
+
+def _taken(monkeypatch, lines):
+    """Loi gia: hai lan dau bao offer_taken kem cac dong log `lines`, lan ba mo duoc. Tra (ket qua, so lan goi, lan nghi cua A con lai)."""
+    monkeypatch.setenv("FLOP_DIRECT_MAX_FLOP", "1.15")
+    monkeypatch.setenv("FLOP_DIRECT_MINERS", f"{A} https://a.x q {HX}")
+    ns, t, held, out = _ns(), [1000.0], [], []
+    ns["_fork_rule_ok"] = lambda m: True
+
+    def core(st, **k):
+        g = st.setdefault(fd.KEY, {})
+        held.append((g.get("miners") or {}).get(fd._mkey(A), {}).get("wait_until"))
+        t[0] += 40
+        if len(held) > 2:
+            return {"outcome": "opened", "opened": 1}
+        g["last_attempt"] = k["now"]
+        g.setdefault("miners", {})[fd._mkey(A)] = {"wait_until": k["now"] + 300, "wait_why": "open_expired"}
+        for x in lines:
+            k["log"](x.format(A[:8]))
+        return {"outcome": "offer_taken", "detail": "hết hạn trước khi lệnh mở vào khối" if lines == [FREE] else ""}
+    r = ns["_fork_offer_wrap"](core, sleep=lambda s: t.__setitem__(0, t[0] + s))(
+        {}, offers_fn=lambda m, h: [_row(1)], now=1000, clock=lambda: t[0], deadline=10000, log=out.append)
+    return r["outcome"], held, out
+
+
+def test_offer_taken_after_a_free_expiry_retries_the_same_miner_at_once(monkeypatch):
+    """30/12 12:20-12:43Z: 4 luot lien dung sau MOT lenh het han vi ket qua ten moi "offer_taken"; ~37% lenh mo vao khoi."""
+    out, held, said = _taken(monkeypatch, [FREE])
+    assert out == "opened" and held == [None, None, None] and len(said) == 2
+
+
+def test_offer_taken_that_may_cost_a_fee_ends_the_run(monkeypatch):
+    paid = "[direct] phiên với miner {}… thất bại (mã 1): 0x34 offer already used"
+    assert len(_taken(monkeypatch, [paid])[1]) == 1
+    assert len(_taken(monkeypatch, [FREE, paid])[1]) == 1       # mot lenh mien phi khong che duoc lenh mat phi
+    assert len(_taken(monkeypatch, [])[1]) == 1                 # khong ro -> dung nhu cu

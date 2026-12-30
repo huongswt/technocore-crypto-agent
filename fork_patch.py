@@ -401,6 +401,17 @@ def _fork_mark(state):
     return g.get("last_attempt"), repr(g.get("fail_run"))
 
 
+# 30/12: do hang cho 15 phut (12 nghin lenh cua moi vi): chi ~37% lenh mo vao khoi, tip 0.06-0.4 / coc / gio den deu nhu nhau -> truot la
+# do may rui, khong phai do miner: thu lai chinh miner nhanh do o vong sau, khong bat nghi 5 phut.
+_FORK_SAID = []                          # cac dong log cua loi trong vong san nay
+
+
+def _fork_expired_free():
+    """True khi moi phien hong trong vong nay deu la lenh mo tu het han trong hang cho, khong mat phi."""
+    bad = [x for x in _FORK_SAID if "thất bại (mã" in x]
+    return bool(bad) and all("no fee was charged" in x for x in bad)
+
+
 def _fork_free(state, before):
     # Tu moc `before`: chua gui lenh mo nao, hoac lenh cuoi tu huy trong hang cho (khong mat phi, khong loi nao khac duoc dem).
     # 29/12 12:25-13:31Z: 8/9 luot thu dung 1 lenh, bi nguoi khac gianh, roi nghi toi luot sau du vi con 31.81 FLOP.
@@ -466,13 +477,25 @@ def _fork_others(r, state, before, hits):
     return [h for h in hits if "boarders" not in h[2]]
 
 
-def _fork_unrest(state, hits):
+def _fork_lost_miners():
+    """Dia chi cac miner (trong danh sach va nhom) co lenh mo vua het han khong mat phi."""
+    try:
+        import fork_long_group as _lg
+        known = set(_lg.members())
+    except Exception:
+        known = set()
+    known |= {p[0] for p in (e.split() for e in _env("FLOP_DIRECT_MINERS").split(";")) if p}
+    bad = " ".join(x for x in _FORK_SAID if "thất bại (mã" in x)
+    return [m for m in known if m[:8] in bad]
+
+
+def _fork_unrest(state, hits, any_why=False):
     # Loi cho miner "khong co offer" nghi 5 phut; vua thay offer (hoac thu lai ngay trong luot) -> bo rieng lan nghi do.
     # 28/12 01:55Z + 02:02Z: thu lai ma khong bo -> chac chan "backoff", mat offer
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     for h in hits:
         st = (g.get("miners") or {}).get(_mkey(h[0]))
-        if isinstance(st, dict) and "offer" in str(st.get("wait_why") or ""):
+        if isinstance(st, dict) and (any_why or "offer" in str(st.get("wait_why") or "")):
             st.pop("wait_until", None)
             st.pop("wait_why", None)
 
@@ -575,8 +598,15 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
     def hunt(state, *a, **kw):
         clock, dl, n = kw.get("clock") or time.time, kw.get("deadline"), 1
         t0, now0 = clock(), int(kw.get("now") or time.time())
+        log0 = kw.get("log") or print
+
+        def log(msg, *x, **y):
+            _FORK_SAID.append(str(msg))
+            return log0(msg, *x, **y)
+        kw["log"] = log
         while True:
             before = _fork_mark(state)
+            del _FORK_SAID[:]
             r = once(state, *a, **kw)
             if (kw.get("offers_fn") is None or not _fork_missed(r, state, before) or clock() - t0 > HUNT_SEC
                     or (dl is not None and dl - clock() < HUNT_LEFT)):
@@ -585,6 +615,8 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                           + (str(r.get("outcome")) if isinstance(r, dict) else "?"))
                 return r
             n += 1
+            if _fork_expired_free():             # lenh da het han thi offer do van co the con: khong bat miner nghi 5 phut
+                _fork_unrest(state, [(m,) for m in _fork_lost_miners()], any_why=True)
             sleep(5)
             kw["now"] = now0 + int(clock() - t0)
 
