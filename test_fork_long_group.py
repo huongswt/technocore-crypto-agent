@@ -401,3 +401,13 @@ def test_shortening_ends_and_never_goes_below_a_long_session(monkeypatch):
     r, got = _dear(monkeypatch, pace=60000, outcomes=("run_budget",))
     assert r["outcome"] == "run_budget" and [x[1] for x in got] == ["59", "50", "46", "42", "38", "34", "30", "28"]
     assert g.fewer(28) == 0 and g.fewer(30) == 28
+
+
+def test_offer_taken_before_the_block_keeps_hunting():
+    """30/12 12:15-12:43Z: lenh mo phien coc 3 het han trong hang cho, khong mat phi, nhung ca luot dung lai."""
+    miss, st = _ns()["_fork_missed"], {"flop_direct": {"last_attempt": 5}}
+    why = "offer của miner 5D2Qy1Gs… hết hạn trước khi lệnh mở vào khối"
+    before = (None, "None")
+    assert miss({"outcome": "offer_taken", "detail": why}, st, before)
+    for bad in ({"detail": "lệnh mở bị từ chối trong khối"}, {"detail": why, "opened": 1}, {"detail": why, "booked": 1}):
+        assert not miss({"outcome": "offer_taken", **bad}, st, before)

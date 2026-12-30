@@ -420,6 +420,10 @@ def _fork_missed(r, state, before):
     # 28/12 01:55Z: loi tra "paced" vi cho nhom boarders -> luot dung sau 6 phut du con gio; coi nhu truot offer, san tiep
     wait = (isinstance(r, dict) and r.get("outcome") == "paced" and "boarders" in str(r)
             and (os.environ.get("FORK_BOARDERS_WAIT") or "").strip().lower() != "on")
+    # 30/12 12:15-12:43Z: 5 lenh mo 46-50 luot deu "offer_taken ... het han truoc khi lenh mo vao khoi" (khong mat phi) -> luot bo cuoc
+    free = isinstance(r, dict) and r.get("outcome") == "offer_taken" and "trước khi lệnh mở vào khối" in str(r)
+    if free and not r.get("opened") and not r.get("booked") and int(g.get("wait_until") or 0) <= time.time():
+        return True
     return (isinstance(r, dict)
             and (wait or r.get("outcome") in ("no_offer", "backoff", "fork_strict", "not_ready", "offer_lookup_error"))
             and not r.get("opened") and not r.get("booked") and _fork_free(state, before)
