@@ -100,13 +100,14 @@ RENEW_AFTER = 60
 # HOLD_502_READS lần mà không lần nào faucet nói "đang chờ" / "đã trả". network#4422 (27/12): 7/8 đơn từng gặp 502 vẫn có tiền.
 # 28/12 (chủ ví): 30 phút -> 6 giờ. network#4422, một ví ghi lại 11 đơn: 7/8 đơn gặp 502 vẫn có tiền, sau 32 phút tới 16 giờ; #4585: 26,7 giờ.
 # Ngày 27/12 máy nhà bỏ 4 đơn ở mốc 30 phút.
-HOLD_502_SEC = 6 * 3600
+# 30/12 (chủ ví): 6 giờ -> 4 giờ; bảng 11 đơn trong #4422: 6 / 7 đơn có tiền sau khi gặp 502 đã có trong 4 giờ.
+HOLD_502_SEC = 4 * 3600
 HOLD_502_READS = 5
 # HAI LÀN DÙNG CHUNG MỘT ĐƠN (28/12, chủ ví; đi kèm KEEP_CLAIM): faucet từ chối số thứ tự thấp hơn số nó đã nhận, nên mỗi làn một số thì
 # làn này làm hỏng đơn của làn kia (409 năm lần, 26-27/12). Cả hai làn tự tính ra CÙNG một số từ giờ và lần nhận tiền gần nhất trên chain:
 # khung chữ ký ký sẵn đầu tiên sau lần nhận đó, đổi mỗi SHARED_BLOCK. Lệch nhau thì làn thấp hơn nhận 409 kèm số của làn kia và dùng
 # luôn số đó (shared_adopt); faucet không trả hai lần cho cùng một số.
-SLOT_SEC, SLOT_OFFSET = 1200, 240          # chữ ký sẵn của máy nhà ở phút :04 / :24 / :44 (tools/presign_faucet_claims.py)
+SLOT_SEC, SLOT_OFFSET = 300, 240           # chữ ký sẵn của máy nhà ở phút :04 / :09 / ... / :59 (ký 5 phút một cái từ 29/12; trước 20 phút)
 SHARED_BLOCK = 12 * 3600
 KEEP_NONCE_AGE = SHARED_BLOCK + HOLD_502_SEC      # giữ một số tối đa chừng này kể từ khung của nó
 # Đơn đồng bộ hết giờ chờ (faucet giữ kết nối rồi không trả lời): giữ nonce trong đợt; sau ngần này giây mà ví đọc được vẫn
@@ -209,6 +210,12 @@ def busy_pause(wait) -> tuple:
 # liền, mọi yêu cầu gửi lúc đó đều bận. Trong đợt gửi: đang đóng thì hỏi lại /limits mỗi OPEN_POLL_SEC giây, mở mới gửi; lần hỏi
 # không tính vào số lần gửi.
 OPEN_POLL_SEC = 10
+# 30/12 (chủ ví): faucet vừa mở thì chờ thêm chừng này rồi mới gửi. Đo ở flop-labs/network#4585: một đơn chỉ được giữ ~120 giây, còn đợt
+# trả được ký ~145 giây sau khi mở và lấy 200 đơn cũ nhất còn hạn -> đơn vào ngay lúc mở hết hạn trước khi ký (4/12 lần nhận gần đây của
+# mình rơi vào đó, không lần nào ra tiền). Trong lúc chờ mà đóng lại thì lần mở kế gửi ngay, để cửa ngắn không bị lỡ mãi.
+# Tự đo /limits 30/12 15:42-15:54Z, 4 lần mở: mở 90-97 giây, hai lần mở cách nhau 141, 149 (và 274) giây; đơn rơi khỏi hàng từ giây ~116-133.
+# Chu kỳ 149 giây: đơn vào trước giây 29 là hết hạn; từ giây 30 tới 75 chỉ thêm ~165 đơn (< 200 chỗ) -> gửi quanh giây 35-45.
+OPEN_SETTLE_SEC = 35
 HALT_RETRY = 30                    # đợt gửi bị cắt vì phiên mua đã xong -> lượt agent kế gửi tiếp
 
 
@@ -234,7 +241,7 @@ def closed_reason(lim) -> str:
 def wait_open(fetch, nap, can_wait, log, poll: int = OPEN_POLL_SEC) -> str:
     """Chờ tới khi faucet nhận yêu cầu. `fetch() -> (status, /limits)`, `nap(giây)`, `can_wait(giây)` = còn giờ để chờ thêm.
     -> '' = gửi được (đang mở / không đọc được /limits); lý do đóng = hết giờ mà vẫn đóng."""
-    said = None
+    said, settled = None, False
     while True:
         try:
             st, lim = fetch()
@@ -242,6 +249,11 @@ def wait_open(fetch, nap, can_wait, log, poll: int = OPEN_POLL_SEC) -> str:
             st, lim = 0, None
         why = closed_reason(lim) if st == 200 else ""
         if not why:
+            if said and not settled and st == 200 and can_wait(OPEN_SETTLE_SEC):
+                log(f"[claim] faucet mở lại — chờ {OPEN_SETTLE_SEC}s rồi gửi")
+                said, settled = None, True
+                nap(OPEN_SETTLE_SEC)
+                continue
             if said:
                 log("[claim] faucet mở lại — gửi")
             return ""
@@ -263,8 +275,11 @@ def shared_nonce(now: float, last_grant, floor=0):
     if start > now:
         return None
     start += (now - start) // SHARED_BLOCK * SHARED_BLOCK
-    newest = SLOT_OFFSET + (now - SLOT_OFFSET) // SLOT_SEC * SLOT_SEC
-    return next((str(t * 1000) for t in (start, newest) if t * 1000 > int(floor or 0)), None)
+    # Số đó đã dùng: khung THẤP NHẤT cao hơn mốc (30/12, trước: khung mới nhất). Hai làn cầm hai số khác nhau thì làn thấp chỉ nhận 409 rồi dùng số
+    # của làn kia; còn số cao hơn mức cần thiết mà lọt cửa sau thì đè mất đơn làn kia đang giữ.
+    after = SLOT_OFFSET + ((int(floor or 0) // 1000 - SLOT_OFFSET) // SLOT_SEC + 1) * SLOT_SEC
+    start = max(start, after)
+    return str(start * 1000) if start <= now else None
 
 
 def shared_adopt(mine, theirs, now: float) -> bool:
@@ -274,7 +289,7 @@ def shared_adopt(mine, theirs, now: float) -> bool:
     except (TypeError, ValueError):
         return False
     t, ms = divmod(theirs, 1000)
-    return theirs > mine and not ms and (t - SLOT_OFFSET) % SLOT_SEC == 0 and now - KEEP_NONCE_AGE < t <= now + 300
+    return theirs > mine and not ms and (t - SLOT_OFFSET) % SLOT_SEC == 0 and now - KEEP_NONCE_AGE - HOLD_502_SEC < t <= now + 300
 
 
 def _new_nonce(rec: dict, now: float) -> str:
@@ -474,42 +489,8 @@ def spend_short(rec: dict, address: str, now: float, grants_fn, spend_fn):
     return spent if spent is not None and spent < REFILL_MIN_SPEND else None
 
 
-# CHI HẾT RỒI MỚI XIN (30/12, chủ ví duyệt): faucet trả max(10, 2 x cọc của các phiên ĐÃ ĐƯỢC TRẢ từ lần nhận trước), nên xin giữa chừng là được ít hơn. Ví còn
-# đủ mở phiên (>= CAN_SPEND) hoặc còn phiên đang chạy -> chưa xin, tối đa SPEND_HOLD giây tính từ lúc có tiền (phiên kẹt cọc / không có
-# miner thì vẫn xin). Không đọc được chain lẫn explorer -> xin như thường.
-# FLOP: chừa 1,5 (FLOP_DIRECT_FEE_RESERVE) + phí mở giữ trước 1,275 (FLOP_DIRECT_FEE_PER_MULT 0.0102 x hệ số 100 x 1,25) + phiên nhỏ nhất 1 = 3,775.
-# 30/12: 3,5 -> 3,8; ví 3,5-3,77 không mở nổi phiên nào mà vẫn bị coi là còn chi được, nên chờ hết SPEND_HOLD mới xin.
-CAN_SPEND = 3.8
-# 30/12: 2 giờ -> 2 giờ 30. Phiên 120 lượt chạy tới ~107 phút; 299 phiên >= 100M G_n của mọi ví được trả sau 81 phút (giữa), 109 (p90),
-# 125 (dài nhất), cộng ~10 phút từ lúc tiền về tới lúc mở. Hết giờ chờ trước khi phiên được trả thì chỉ nhận mức sàn 10 FLOP.
-SPEND_HOLD = 150 * 60
-NEW_MONEY = 5.0                    # số dư tăng chừng này giữa hai lần xem = tiền mới về: tính giờ lại từ đầu
-
-
-def running_sessions(rows, now: float) -> int:
-    """Số phiên mở trong SPEND_HOLD giây qua mà chưa chốt."""
-    return sum(1 for c in rows if str(c.get("status") or "") in ("open", "settling")
-               and now - int(c.get("openedAt") or 0) / 1000 < SPEND_HOLD)
-
-
-def spend_hold(state: dict, now: float, free, running) -> int:
-    """Còn phải chờ bao nhiêu giây cho ví chi xong (0 = xin được). Ghi mốc vào state["spending"] = [từ lúc nào, số dư lần xem trước]."""
-    # Explorer lỗi 503 khoảng 1/7 lần đọc (30/12). Đang chờ phiên mà không đọc được số phiên thì coi như phiên còn chạy (vẫn trong SPEND_HOLD);
-    # trước đây coi như hết phiên -> xin giữa chừng, chỉ được mức sàn.
-    waiting = running is None and isinstance(state.get("spending"), (list, tuple))
-    if free is None and running is None and not waiting:
-        return 0
-    if not ((free is not None and free >= CAN_SPEND) or running or waiting):
-        state.pop("spending", None)
-        return 0
-    try:
-        since, seen = (float(v) for v in state.get("spending"))
-    except (TypeError, ValueError):
-        since, seen = now, free if free is not None else 0.0
-    if since > now or (free is not None and free - seen >= NEW_MONEY):
-        since = now
-    state["spending"] = [int(since), free if free is not None else seen]
-    return max(0, int(since + SPEND_HOLD - now))
+# KHÔNG CHỜ PHIÊN XONG MỚI XIN (30/12, chủ ví duyệt): phiên đang chạy được trả sau lần nhận này thì cọc của nó tính cho lần nhận sau, không mất;
+# chờ chỉ làm mất giờ xin. Buổi sáng 30/12 từng chờ ví chi hết và phiên chốt xong, tối đa 150 phút (spend_hold, xem PR #474 - #477).
 
 
 def _trim(rec: dict) -> dict:
@@ -518,12 +499,11 @@ def _trim(rec: dict) -> dict:
 
 
 def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, grants_fn=None, http_get_receipt=None,
-             sleep=time.sleep, log=print, window=None, clock=None, spend_fn=None, halt=None, wallet_fn=None):
+             sleep=time.sleep, log=print, window=None, clock=None, spend_fn=None, halt=None):
     """Một lượt. `http_get(url) -> (status, json|None)`, `http_post(url, body) -> (status, json|None, headers)`.
     `grants_fn(address)` -> giao dịch explorer gần đây của ví (None = không kiểm on-chain).
     `http_get_receipt(url, receipt) -> (status, json|None, headers)` hỏi trạng thái làn async (None = không dùng async).
     `spend_fn(address, ts)` -> FLOP đã trả miner từ `ts` (None = không biết): chưa đủ để nạp lại thì không gửi.
-    `wallet_fn(address, now)` -> (số dư dùng được, số phiên đang chạy): ví còn chi được thì chưa xin (spend_hold).
     `sleep` / `log` chỉ dùng cho đợt gửi khi bận (FLOP_FAUCET_BUSY_TRIES > 1).
     `halt()` True = nơi gọi cần dừng đợt gửi sớm (phiên mua vừa xong): không gửi thêm, giữ rec sạch, hẹn lại sau HALT_RETRY.
     `window` (claim_window) = chỉ GỬI yêu cầu xin trong khung đó; `clock()` = giờ thật trong đợt (mặc định now + giây đã ngủ).
@@ -582,7 +562,8 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
         if not rec.get("receipt") and renew_due(s502, pend, now_i, wallet_read):
             log(f"[claim] đơn đồng bộ gặp 502 / hết giờ chờ, {'ví chưa có tiền' if wallet_read else 'không đọc được ví'} — ký nonce mới")
             rec["nonce"] = None
-        if born is not None and now_i - born > (KEEP_NONCE_AGE if keep else NONCE_MAX_AGE):
+        # Đang đếm 502 thì mốc HOLD_502_SEC quyết định: số cũ mà mới lọt cổng vẫn được giữ đủ giờ.
+        if born is not None and now_i - born > (KEEP_NONCE_AGE if keep else NONCE_MAX_AGE) and not (keep and rec.get("receipt") and rec.get("bare502")):
             rec["nonce"] = None                        # quá lâu không có kết quả cuối: nonce mới (faucet chặn trả 2 lần)
             rec.pop("receipt", None)
             rec.pop("bare502", None)
@@ -590,13 +571,6 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
         short = spend_short(rec, address, now, grants_fn, spend_fn)
         if short is not None:
             return done(f"wait-spend:{short:.3f}", retry=SPEND_RETRY)
-    if wallet_fn is not None and not rec.get("receipt"):   # đơn đã được nhận thì theo tới cùng
-        free, running = wallet_fn(address, now)
-        left = spend_hold(rec, now, free, running)
-        if left:
-            shown = "?" if free is None else f"{float(free):.2f}"
-            return done(f"wait-spend-all: ví còn {shown} FLOP, {'?' if running is None else running} phiên đang chạy, "
-                        f"chờ tối đa {(left + 59) // 60} phút", retry=min(left, SPEND_RETRY))
 
     try:
         cs, chain = http_get(f"{base}/chain")
@@ -749,6 +723,8 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
             return max(next_window_start(t_now(), window) - now_i, napped[0] + (wait or 0))
         return max(BUSY_BURST_WAIT, napped[0] + (wait or 0)) if tries > 1 else single
 
+    if keep and rec.get("nonce") and rec.get("maybe_in") != rec["nonce"] and not rec.get("receipt"):
+        rec["nonce"] = None                      # chưa lần nào tới faucet: tính lại số chung (số ký kiểu cũ thì bỏ)
     if not keep and rec.get("nonce") and rec.get("edge_nonce") == rec["nonce"] and not rec.get("receipt"):
         # Đợt trước chỉ bị báo đầy ở cổng: nonce này chưa tới faucet. Ký mới để luôn cao hơn nonce làn máy nhà đã dùng;
         # giữ nonce cũ thì lúc lọt cửa sẽ nhận 409 nonce_reused, mất lượt.
@@ -757,7 +733,7 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
 
     def next_nonce():
         if keep:
-            floor = max([0] + [int(x) for x in (rec.get("last_nonce"), rec.get("nonce_floor")) if str(x or "").isdigit()])
+            floor = max([0] + [int(x) for x in (rec.get("maybe_in"), rec.get("nonce_floor")) if str(x or "").isdigit()])
             n = shared_nonce(t_now(), last_grant(rec, address, now, grants_fn), floor)
             if n or not sig_tries:
                 return n
@@ -823,7 +799,7 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
                 rec["receipt"] = receipt
                 rec.pop("unclear_ts", None)
                 rec.pop("bare502", None)
-                return done("async-accepted", retry=max(ASYNC_POLL_MIN, wait or 0))
+                return done("async-accepted", retry=int(t_now()) - now_i + max(ASYNC_POLL_MIN, wait or 0))
             return done("async-accepted-no-receipt", retry=300)
         if st == 401 and reason == "claim_signature_invalid":
             rec["nonce"] = None                                  # kết quả cuối -> nonce mới cho lượt sau
@@ -886,7 +862,7 @@ def run_step(rec, wallet_priv, address: str, now: float, http_get, http_post, gr
             if fl:
                 rec["nonce_floor"] = max(fl, int(rec.get("nonce_floor") or 0))
             if keep and shared_adopt(nonce, fl, t_now()):
-                rec["nonce"] = str(fl)                           # số của làn máy nhà: gửi chung đơn đó
+                rec["nonce"] = rec["maybe_in"] = str(fl)         # số của làn máy nhà, faucet đã nhận: gửi chung đơn đó
                 log("[claim] máy nhà đã gửi đơn mới hơn — dùng chung số thứ tự của đơn đó")
             if again(st, "nonce_reused", wait):
                 continue
