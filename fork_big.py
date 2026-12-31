@@ -12,6 +12,7 @@ MINERS = {"5HETEpqnNqZtuxaYZymYew5pNDJ8icWJwuLFxDPHirCnF9p3": "fleet-miner-06.ta
 TURNS = 140
 LOCK = 1800                      # offer khoa ngan hon thi khong du gio cho phien dai (hai miner nay chao 2400 khoi)
 EXTRA_SEC = 11_000               # loi chua ~120-140 s moi luot; han thuong 7200 s chi vua ~50 luot (timeout job: 345 phut)
+COUNT_MIN = 5                    # 31/12 chieu: hai miner ha coc 20 -> 14; moc cu 15 khong dem phien 14 -> vuot gioi han so phien thu
 GIVE_UP = 2 * 3600               # vi du tien ma 2 gio khong mo noi -> mo phien thuong, khong de tien nam yen
 _used = {"at": 0.0, "n": None}
 
@@ -40,7 +41,7 @@ def entries():
 
 def count(rows):
     """So phien coc lon vi da mo voi hai miner nay (tinh ca dang chay va hong)."""
-    return sum(1 for r in rows if r.get("miner") in MINERS and int(r.get("escrow") or 0) >= 15 * 10 ** 18)
+    return sum(1 for r in rows if r.get("miner") in MINERS and int(r.get("escrow") or 0) >= COUNT_MIN * 10 ** 18)
 
 
 def used(req=None, now=None, sleep=time.sleep):

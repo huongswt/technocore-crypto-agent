@@ -104,3 +104,9 @@ def test_workflow_carries_the_settings():
     y = open(".github/workflows/agent_cron.yml", encoding="utf-8").read()
     assert "vars.FORK_ESCROW_BIG || '20'" in y and "vars.FORK_BIG_LIMIT || '1'" in y and "timeout-minutes: 345" in y
     assert 345 * 60 >= 7200 + b.EXTRA_SEC + 900
+
+
+def test_cheaper_big_session_still_counts_toward_the_limit():
+    """31/12: gia ha con 14 FLOP; moc 15 cu bo sot phien nay nen FORK_BIG_LIMIT=1 khong chan duoc phien thu hai."""
+    for v in (14, 10, 20):
+        assert b.count([{"miner": M1, "escrow": str(v * 10 ** 18)}, {"miner": A, "escrow": str(v * 10 ** 18)}]) == 1
