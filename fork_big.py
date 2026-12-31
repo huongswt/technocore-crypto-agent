@@ -13,7 +13,9 @@ TURNS = 140
 LOCK = 1800                      # offer khoa ngan hon thi khong du gio cho phien dai (hai miner nay chao 2400 khoi)
 EXTRA_SEC = 11_000               # loi chua ~120-140 s moi luot; han thuong 7200 s chi vua ~50 luot (timeout job: 345 phut)
 COUNT_MIN = 5                    # 31/12 chieu: hai miner ha coc 20 -> 14; moc cu 15 khong dem phien 14 -> vuot gioi han so phien thu
-GIVE_UP = 2 * 3600               # vi du tien ma 2 gio khong mo noi -> mo phien thuong, khong de tien nam yen
+HOLD = 300                       # hai miner dat luat ma chua co offer: moi luot chay chi cho 5 phut roi san phien thuong.
+# 31/12 13:33-19:40: han 2 gio cu ghi vao state, ma state do khong duoc luu giua cac luot -> dem lai tu dau mai, 6 gio khong mo kenh nao
+_since = {"at": None}
 _used = {"at": 0.0, "n": None}
 
 
@@ -66,22 +68,22 @@ def used(req=None, now=None, sleep=time.sleep):
     return None
 
 
-def phase(state, room, now, used_fn=used):
+def phase(room, now, used_fn=used):
     """'mo' = tim cach mo phien coc lon; 'cho' = chua mo gi (khong doc duoc explorer); '' = chay nhu cu."""
     t = top()
     if not t or room < t:
-        state.pop("fork_big_since", None)
         return ""
-    try:
-        since = int(state.get("fork_big_since") or 0)
-    except (TypeError, ValueError):
-        since = 0
-    if not since or since > now:
-        since = state["fork_big_since"] = int(now)
-    if now - since > GIVE_UP:
-        return ""
+    if _since["at"] is None:
+        _since["at"] = now
     n = used_fn()
-    return "cho" if n is None else "mo" if n < limit() else ""
+    if n is None:
+        return "cho" if holding(now) else ""
+    return "mo" if n < limit() else ""
+
+
+def holding(now):
+    """True trong HOLD giay dau cua luot chay: con giu tien cho phien coc lon."""
+    return _since["at"] is not None and now - _since["at"] <= HOLD
 
 
 def fits(rows):

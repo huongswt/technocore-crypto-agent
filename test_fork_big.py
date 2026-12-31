@@ -14,7 +14,7 @@ def _row(v=20, lock=2400, turns=140):
     return {"offer": {"minEscrow": str(int(Decimal(str(v)) * 10 ** 18)), "maxDuration": str(lock), "maxTurns": turns}}
 
 
-def _run(monkeypatch, room="21", used=0, outcomes=("opened",), offers=None, state=None, bad="", limit="1", raises=False):
+def _run(monkeypatch, room="21", used=0, outcomes=("opened",), offers=None, since=None, bad="", limit="1", raises=False):
     for k, v in {"MAX_FLOP": "1.5", "ESCROW_CAP": "1.6", "TIMEOUT_SEC": "4500", "TURNS": "8", "AUTO_MINERS": "on",
                  "MINERS": f"{A} https://a q {HX}"}.items():
         monkeypatch.setenv("FLOP_DIRECT_" + k, v)
@@ -26,12 +26,13 @@ def _run(monkeypatch, room="21", used=0, outcomes=("opened",), offers=None, stat
     monkeypatch.setenv("FORK_LONG_ROOM", room)
     monkeypatch.setattr(b, "used", lambda *a: used)
     monkeypatch.setattr(b.phase, "__defaults__", (lambda: used,))
+    monkeypatch.setitem(b._since, "at", since)
     monkeypatch.setattr(fs, "long_allowed", lambda: True)
     monkeypatch.setattr(fs, "reason", lambda m, turns=None: bad if m in b.MINERS else "")
     monkeypatch.setattr(fs, "PACE", {A: 40000})
     import fork_chain_check as cc
     monkeypatch.setattr(cc, "usable", lambda m, rows, **k: rows)
-    ns, got, t, st = _ns(), [], [1000.0], {} if state is None else state
+    ns, got, t, st = _ns(), [], [1000.0], {}
 
     def core(s, **k):
         e = os.environ
@@ -55,19 +56,31 @@ def test_big_session_opens_alone_with_its_own_limits(monkeypatch):
     assert r["outcome"] == "opened" and got == [(M1, "140", "20", "20", "2400", "1", 8200.0 + b.EXTRA_SEC)]
 
 
-def test_small_wallet_or_used_up_or_too_long_runs_as_before(monkeypatch):
-    old = {"fork_big_since": 1}
-    for kw in ({"room": "19.9"}, {"used": 1}, {"state": old}):
+def test_small_wallet_or_used_up_runs_as_before(monkeypatch):
+    for kw in ({"room": "19.9"}, {"used": 1}):
         got = _run(monkeypatch, **kw)[1]
         assert got and got[0][0] == A and got[0][2] == "1.5" and got[0][6] == 8200.0, kw
-    assert _run(monkeypatch, room="3", state={"fork_big_since": 1})[2].get("fork_big_since") is None
 
 
-def test_wallet_is_kept_for_the_big_session_while_it_has_no_offer(monkeypatch):
-    for kw in ({"offers": {A: [_row(1)]}}, {"bad": "PAID 70%"}, {"used": None},
-               {"offers": {M1: [_row(20.5)], M2: [_row(20, lock=1200)], A: [_row(1)]}}):
-        r, got, _ = _run(monkeypatch, **kw)
-        assert r["outcome"] == "no_offer" and got == [], kw
+NO_BIG = {A: [_row(1)]}
+
+
+def test_miners_below_the_rule_never_hold_the_money(monkeypatch):
+    """31/12 13:33-19:40: hai miner 66-76% PAID, vi 26.5 FLOP nam yen 6 gio."""
+    r, got, _ = _run(monkeypatch, bad="PAID 70%")
+    assert r["outcome"] == "opened" and len(got) == 1 and got[0][0] == A and got[0][2] == "1.5"
+
+
+def test_money_waits_a_few_minutes_for_a_big_offer_then_moves_on(monkeypatch):
+    for kw in ({"offers": NO_BIG}, {"used": None}, {"offers": {M1: [_row(20.5)], M2: [_row(20, lock=1200)], **NO_BIG}}):
+        r, got, _ = _run(monkeypatch, since=1000.0 - b.HOLD - 1, **kw)        # het gio cho: mo phien thuong
+        assert r["outcome"] == "opened" and [x[0] for x in got] == [A], kw
+    seen = []
+    ns_hold = b.holding
+    monkeypatch.setattr(b, "holding", lambda now: seen.append(now) or ns_hold(now))
+    r, got, _ = _run(monkeypatch, offers=NO_BIG)                             # moi luot chay deu tu het cho sau HOLD giay
+    assert r["outcome"] == "opened" and [x[0] for x in got] == [A]
+    assert seen[0] == 1000.0 and b.HOLD < seen[-1] - 1000.0 <= b.HOLD + 30
 
 
 def test_turns_step_down_and_second_miner_is_tried(monkeypatch):

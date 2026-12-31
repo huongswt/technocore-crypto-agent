@@ -559,13 +559,14 @@ def _fork_big(_orig, state, a, kw, before):
     g = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
     if fn is None or int(g.get("wait_until") or 0) > now:
         return None
-    do = _b.phase(state, float(_env("FORK_LONG_ROOM") or 0), now)
+    now = (kw.get("clock") or time.time)()
+    do = _b.phase(float(_env("FORK_LONG_ROOM") or 0), now)
     if not do:
         return None
     if do == "cho":
         print("::notice title=fork coc 20::khong doc duoc cac kenh cua vi -> chua mo, thu lai")
         return {"outcome": "no_offer"}
-    top, why, last = f"{_b.top():g}", [], None
+    top, why, last, fit = f"{_b.top():g}", [], None, 0
     dl = kw.get("deadline")
     kw = {**kw, "deadline": None if dl is None else dl + _b.EXTRA_SEC}
     for h in _b.entries():
@@ -573,6 +574,7 @@ def _fork_big(_orig, state, a, kw, before):
         if bad:
             why.append(f"{h[0][:8]}: {bad}")
             continue
+        fit += 1
         try:                                     # chi trong luc hoi: cho thay offer toi tran nay
             os.environ["FLOP_DIRECT_MAX_FLOP"] = top
             want = _b.fits(fn(h[0], h[1]))
@@ -601,6 +603,9 @@ def _fork_big(_orig, state, a, kw, before):
     if why and why not in _BIG_SAID:             # san 15 phut: GitHub chi giu 10 ghi chu, moi ly do in mot lan
         _BIG_SAID.add(why)
         print("::notice title=fork coc 20::" + why)
+    # 31/12: ca hai miner khong dat luat, hoac da cho du HOLD giay -> san phien thuong ngay, khong de tien nam yen
+    if not fit or not _b.holding(now):
+        return None
     return last if last is not None else {"outcome": "no_offer"}
 
 
