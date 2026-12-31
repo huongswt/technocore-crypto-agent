@@ -13,8 +13,8 @@ TURNS = 140
 LOCK = 1800                      # offer khoa ngan hon thi khong du gio cho phien dai (hai miner nay chao 2400 khoi)
 EXTRA_SEC = 11_000               # loi chua ~120-140 s moi luot; han thuong 7200 s chi vua ~50 luot (timeout job: 345 phut)
 COUNT_MIN = 5                    # 31/12 chieu: hai miner ha coc 20 -> 14; moc cu 15 khong dem phien 14 -> vuot gioi han so phien thu
-HOLD = 300                       # hai miner dat luat ma chua co offer: moi luot chay chi cho 5 phut roi san phien thuong.
-# 31/12 13:33-19:40: han 2 gio cu ghi vao state, ma state do khong duoc luu giua cac luot -> dem lai tu dau mai, 6 gio khong mo kenh nao
+HOLD = 0                         # 31/12 21:45: khong giu tien cho nua. Tu 03:15 hai miner khong chao gia <= 20 cong khai (25 phut hoi lien
+# tuc: 0 offer; chi 5 vi co dinh mo gia 14), cho 5 phut moi luot la mat 1/4 gio san. Moi vong van hoi hai miner nay TRUOC, co la mo.
 _since = {"at": None}
 _used = {"at": 0.0, "n": None}
 
@@ -83,7 +83,7 @@ def phase(room, now, used_fn=used):
 
 def holding(now):
     """True trong HOLD giay dau cua luot chay: con giu tien cho phien coc lon."""
-    return _since["at"] is not None and now - _since["at"] <= HOLD
+    return _since["at"] is not None and now - _since["at"] < HOLD
 
 
 def fits(rows):

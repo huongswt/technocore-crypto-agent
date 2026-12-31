@@ -71,16 +71,17 @@ def test_miners_below_the_rule_never_hold_the_money(monkeypatch):
     assert r["outcome"] == "opened" and len(got) == 1 and got[0][0] == A and got[0][2] == "1.5"
 
 
-def test_money_waits_a_few_minutes_for_a_big_offer_then_moves_on(monkeypatch):
+def test_no_wait_by_default_and_a_hold_always_ends(monkeypatch):
     for kw in ({"offers": NO_BIG}, {"used": None}, {"offers": {M1: [_row(20.5)], M2: [_row(20, lock=1200)], **NO_BIG}}):
-        r, got, _ = _run(monkeypatch, since=1000.0 - b.HOLD - 1, **kw)        # het gio cho: mo phien thuong
+        r, got, _ = _run(monkeypatch, **kw)        # khong co offer lon: mo phien thuong ngay
         assert r["outcome"] == "opened" and [x[0] for x in got] == [A], kw
+    monkeypatch.setattr(b, "HOLD", 300)
     seen = []
     ns_hold = b.holding
     monkeypatch.setattr(b, "holding", lambda now: seen.append(now) or ns_hold(now))
-    r, got, _ = _run(monkeypatch, offers=NO_BIG)                             # moi luot chay deu tu het cho sau HOLD giay
+    r, got, _ = _run(monkeypatch, offers=NO_BIG, since=None)                 # moi luot chay deu tu het cho sau HOLD giay
     assert r["outcome"] == "opened" and [x[0] for x in got] == [A]
-    assert seen[0] == 1000.0 and b.HOLD < seen[-1] - 1000.0 <= b.HOLD + 30
+    assert seen[0] == 1000.0 and b.HOLD <= seen[-1] - 1000.0 <= b.HOLD + 30
 
 
 def test_turns_step_down_and_second_miner_is_tried(monkeypatch):

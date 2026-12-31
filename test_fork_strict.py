@@ -178,6 +178,15 @@ def test_running_or_settling_locked_is_ignored():
     assert fs.judge(rows, NOW)[0] == 1.0
 
 
+def test_small_long_sessions_are_not_called_late_before_120_minutes():
+    """31/12: phien <= 12 FLOP con khoa o phut 75 van duoc tra 51-68%; phien lon hon thi khong."""
+    base = good(50) + [ch("PAID", age_min=400, settled_min=290)]                  # miner nay tung PAID sau 110 phut
+    late = lambda age, flop, rows=base: sum(r["status"] == "timedout" for r in fs.expire_overdue(
+        rows + [dict(ch("LOCKED", age_min=age), escrow=str(int(flop * 10 ** 18)))], NOW))
+    assert [late(100, 3), late(114, 12), late(116, 3), late(100, 24.3), late(74, 24.3)] == [0, 0, 1, 1, 0]
+    assert late(60, 3, good(50)) == 1            # miner chi tung tra nhanh: van theo thoi gian lau nhat cua no
+
+
 def test_overdue_limit_follows_the_miners_longest_paid_channel():
     slow = good(50) + [ch("PAID", age_min=200, settled_min=140)]  # miner nay tung PAID sau 60 phut -> han 65 phut
     late = lambda rows: sum(r["status"] == "timedout" for r in fs.expire_overdue(rows, NOW))

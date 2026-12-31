@@ -51,15 +51,24 @@ def _ms(r, k):
 # that chi ~50% (22/49 kenh treo), vi ket 2 kenh o do. Kenh LOCKED cu hon thoi gian PAID lau nhat cua chinh miner + 5 phut
 # (kep trong 35-75 phut) = het han, tinh nhu REFUNDED.
 LATE_MIN, LATE_MAX = 35 * 60_000, 75 * 60_000
+# 31/12: do 29.445 kenh da xong: kenh coc <= 12 FLOP con khoa o phut 75 van duoc tra 51-68%, o phut 120 chi con 9-21% (phien dai chay
+# ~90-115 phut); coc lon hon thi phut 75 chi con 7-21%. Moc 75 cho moi co dem nham phien dang chay la hong. Thu lui 13 gio: so luot
+# miner dat luat +41%, ti le tra cua phien mo sau do 75% (cu 76%).
+LATE_SMALL_MAX, SMALL_ESCROW = 120 * 60_000, 12 * 10 ** 18
+
+
+def _late_cap(r):
+    e = _ms(r, "escrow")                         # khong co so coc -> moc cu
+    return LATE_SMALL_MAX if 0 < e <= SMALL_ESCROW else LATE_MAX
 
 
 def expire_overdue(rows, now_ms):
     """Ban sao `rows`, trong do kenh LOCKED qua han duoc danh dau status = "timedout" (khong sua danh sach goc;
     kenh dang chot "settling" khong tinh)."""
     took = [_ms(r, "updatedAt") - _ms(r, "openedAt") for r in rows if _paid(r)]
-    limit = min(LATE_MAX, max(LATE_MIN, max(took, default=LATE_MAX) + 5 * 60_000))
+    longest = max(LATE_MIN, max(took, default=LATE_SMALL_MAX) + 5 * 60_000)
     return [dict(r, status="timedout") if str(r.get("paymentStatus") or "").upper() == "LOCKED" and r.get("status") == "open"
-            and _ms(r, "openedAt") and now_ms - _ms(r, "openedAt") > limit else r for r in rows]
+            and _ms(r, "openedAt") and now_ms - _ms(r, "openedAt") > min(_late_cap(r), longest) else r for r in rows]
 
 
 def judge(rows, now_ms, min_rate=None, max_bad=None, fresh_sec=None):
