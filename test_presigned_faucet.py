@@ -2,6 +2,7 @@
 bận, thử lại mỗi 20 giây có giới hạn, không gõ lặp khi bị từ chối, nạp lại khi đã chi đủ từ lần nhận trước (không chờ 24 giờ)."""
 import importlib.util
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -1248,3 +1249,188 @@ def test_home_stops_when_the_held_claim_is_paid_meanwhile():
     w = _Held(_every5(), txs=lambda t: [_grant(int(W0 + 200))] if t >= 200 else [])
     assert w.run() == "claimed-late"
     assert len({n for _, n, _ in w.sent}) == 1 and "pending" not in w.st
+
+
+# --- chạy xong hết phiên mới xin (31/12) ---------------------------------------------------------------------------------
+
+def test_spend_hold_waits_while_the_wallet_can_still_spend_but_not_forever():
+    st, H = {}, sp.SPEND_HOLD
+    assert sp.spend_hold(st, 1000, 12.2, 0) == H                       # tiền vừa về
+    assert sp.spend_hold(st, 1600, 1.0, 2) == H                        # vừa mở hai phiên: tính giờ từ lúc này
+    assert sp.spend_hold(st, 1900, 1.0, 2) == H - 300
+    assert sp.spend_hold(st, 1600 + H, 1.0, 1) == 0                    # một phiên kẹt: quá hạn chờ thì xin
+    assert sp.spend_hold(st, 2000 + H, 1.0, 1) == 0
+    assert sp.spend_hold(st, 3000 + H, 15.0, 1) == H                   # tiền mới về: tính lại
+    assert sp.spend_hold(st, 4000 + H, 1.0, 0) == 0 and "spending" not in st
+
+
+def test_a_long_session_is_paid_before_the_claim_goes_out():
+    """30/12: phiên 120 lượt được trả sau tới ~125 phút; xin trước đó thì faucet chỉ trả mức sàn 10 FLOP."""
+    st, m = {}, 60
+    assert sp.spend_hold(st, 0, 12.2, 0) > 0
+    for t in (10, 60, 121, 135):                                              # mở ở phút 10, còn chạy
+        rows = [{"status": "open", "openedAt": 10 * m * 1000}]
+        assert sp.spend_hold(st, t * m, 2.9, sp.fac.running_sessions(rows, t * m)) > 0, t
+    assert sp.spend_hold(st, 136 * m, 2.9, 0) == 0                            # vừa được trả: xin ngay
+    assert sp.fac.running_sessions(rows, 161 * m) == 0                        # kẹt cọc: thôi tính là đang chạy
+
+
+def test_a_session_opened_late_still_finishes_before_the_claim():
+    """Tiền về phút 0, tới phút 100 mới có miner: phiên chạy tới phút 210 vẫn phải được chờ (trước đây hết giờ ở phút 150)."""
+    st, m = {}, 60
+    for t in range(0, 100, 5):
+        assert sp.spend_hold(st, t * m, 12.2, 0) > 0
+    for t in range(100, 211, 5):
+        assert sp.spend_hold(st, t * m, 1.5, 1) > 0, t
+    assert sp.spend_hold(st, 215 * m, 1.5, 0) == 0
+
+
+def test_the_wait_ends_when_no_miner_ever_takes_the_money():
+    st, m = {}, 60
+    assert [sp.spend_hold(st, t * m, 12.2 - t / 1000, 0) > 0 for t in (0, 60, 149, 151)] == [True, True, True, False]
+
+
+def test_spend_hold_does_not_block_when_nothing_can_be_read_or_the_state_is_broken():
+    st = {"spending": [500, 12.0]}
+    assert sp.spend_hold({}, 1000, None, None) == 0
+    assert sp.spend_hold(st, 1000, None, None) == sp.SPEND_HOLD - 500 and st == {"spending": [500, 12.0]}   # đang chờ phiên: giữ như lần xem trước
+    assert sp.spend_hold(st, 500 + sp.SPEND_HOLD, None, None) == 0                                          # nhưng không quá hạn chờ
+    assert sp.spend_hold({}, 1000, None, 0) == 0 and sp.spend_hold({}, 1000, 2.0, None) == 0
+    assert sp.spend_hold({}, 1000, None, 1) == sp.SPEND_HOLD
+    assert sp.spend_hold({"spending": "x"}, 1000, 9.0, 0) == sp.SPEND_HOLD
+    assert sp.spend_hold({"spending": [9e9, 9.0]}, 1000, 9.0, 0) == sp.SPEND_HOLD          # đồng hồ máy từng chạy sai
+
+
+def test_home_claims_only_after_the_wallet_is_spent():
+    now, sent, st, wallet = DAY0 + 20 * 3600, [], {}, [12.2, 0]
+    ok = (200, {"success": True, "txHash": "0x1"})
+
+    def go(at):
+        return sp.run(_doc(), st, at, get=_get, txs_fn=lambda a: [], sleep=lambda s: None, log=lambda m: None, post=_post([ok], sent),
+                      wallet_fn=lambda a, t: tuple(wallet))
+    out = go(now)
+    assert out.startswith("wait-sessions") and "12.20" in out and not sent and now < st["next_ts"] <= now + sp.WATCH_RETRY
+    wallet[:] = [0.9, 2]
+    assert go(now + 1000).startswith("wait-sessions") and not sent
+    wallet[:] = [0.9, 0]
+    assert go(now + 5000).startswith("claimed") and len(sent) == 1
+
+
+def test_home_follows_an_accepted_claim_even_with_money_in_the_wallet():
+    now, st = DAY0 + 20 * 3600, {"pending": "123", "receipt": "r"}
+    out = sp.run(_doc(), st, now, get=_get_async, txs_fn=lambda a: [], sleep=lambda s: None, log=lambda m: None, post=_post([], []),
+                 get_receipt=_poll([(200, {"status": "finalized", "txHash": "0x7"})], []), wallet_fn=lambda a, t: (50.0, 3))
+    assert out.startswith("claimed-async")
+
+
+def test_an_unreadable_explorer_does_not_end_the_wait_for_running_sessions():
+    """30/12: explorer trả 503 khoảng 1/7 lần đọc; trước đây một lần lỗi là xin ngay giữa phiên, chỉ được mức sàn 10 FLOP."""
+    st = {}
+    assert sp.spend_hold(st, 1000, 12.2, 0) == sp.SPEND_HOLD
+    assert sp.spend_hold(st, 1300, 1.0, 2) == sp.SPEND_HOLD
+    assert sp.spend_hold(st, 1600, 1.0, None) == sp.SPEND_HOLD - 300 and st["spending"][0] == 1300
+    assert sp.spend_hold(st, 1900, 1.0, 0) == 0 and "spending" not in st                    # đọc được: phiên đã chốt thì xin
+    assert sp.spend_hold(st, 2000, 1.0, None) == 0
+
+
+def test_open_sessions_reads_again_after_an_explorer_error(monkeypatch):
+    monkeypatch.setattr(sp, "agent_alive", lambda: None)
+    now, naps, codes = 1_700_000_000.0, [], [503, 200]
+    class R:
+        def __init__(self, code): self.status_code = code
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise sp.requests.HTTPError(str(self.status_code))
+        def json(self): return {"data": [{"status": "open", "openedAt": (now - 60) * 1000}]}
+    monkeypatch.setattr(sp.requests, "get", lambda *a, **k: R(codes.pop(0)))
+    monkeypatch.setattr(sp.time, "sleep", naps.append)
+    assert sp.open_sessions(ADDR, now) == 1 and naps == [2] and not codes
+    codes.extend([503] * sp.READ_TRIES)
+    assert sp.open_sessions(ADDR, now) is None and not codes
+
+
+def test_open_sessions_counts_only_recent_unsettled_ones(monkeypatch):
+    monkeypatch.setattr(sp, "agent_alive", lambda: None)
+    now, H = 1_000_000.0, sp.SPEND_HOLD
+    rows = [{"status": s, "openedAt": int((now - age) * 1000)} for s, age in
+            (("open", 60), ("settling", 600), ("settled", 60), ("open", H + 60), ("timedout", 60))]
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": rows}
+    monkeypatch.setattr(sp.requests, "get", lambda *a, **k: R())
+    assert sp.open_sessions(ADDR, now) == 2
+    monkeypatch.setattr(sp.requests, "get", lambda *a, **k: (_ for _ in ()).throw(sp.requests.ConnectionError()))
+    assert sp.open_sessions(ADDR, now) is None
+
+
+def test_free_balance_reads_the_chain_and_falls_back(monkeypatch):
+    raw = bytes(16) + (12 * 10 ** 18).to_bytes(16, "little") + bytes(16) + (2 * 10 ** 18).to_bytes(16, "little")
+    urls = []
+
+    class R:
+        def json(self):
+            return {"result": "0x" + raw.hex()}
+
+    def post(url, **k):
+        urls.append(url)
+        if len(urls) == 1:
+            raise sp.requests.ConnectionError()
+        return R()
+    monkeypatch.setattr(sp.requests, "post", post)
+    assert sp.free_balance("5CFP215CEbCtDduwG1Nzu5rmYXKfHc47wSATUi1oRvrkQnUP") == 10.0 and urls == list(sp.RPC_URLS)
+    monkeypatch.setattr(sp.requests, "post", lambda *a, **k: (_ for _ in ()).throw(sp.requests.ConnectionError()))
+    assert sp.free_balance("5CFP215CEbCtDduwG1Nzu5rmYXKfHc47wSATUi1oRvrkQnUP") is None
+
+
+# --- phiên hỏng không giữ chân việc xin (31/12) ---------------------------------------------------------------------
+
+def _runs(monkeypatch, runs, repo="me/agent"):
+    asked = []
+
+    class R:
+        def raise_for_status(self):
+            if runs is None:
+                raise sp.requests.HTTPError("403")
+
+        def json(self):
+            return {"workflow_runs": [{"created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)), "status": s} for t, s in runs]}
+    monkeypatch.setattr(sp, "agent_repo", lambda: repo)
+    monkeypatch.setattr(sp.requests, "get", lambda url, **k: asked.append(url) or R())
+    return asked
+
+
+def test_a_dead_session_stops_counting_once_its_run_has_ended(monkeypatch):
+    now = 1_798_709_000
+    T, m = now - 45 * 60, 60
+    cases = (([(T + 30 * m, "completed"), (T - 12 * m, "completed")], False),          # lượt mở phiên đã xong
+             ([(T + 30 * m, "in_progress"), (T - 12 * m, "completed")], False),        # lượt đang chạy tạo sau: không phải lượt mở phiên
+             ([(T + 30 * m, "pending"), (T - 12 * m, "in_progress")], True),           # lượt mở phiên còn chạy
+             ([(T + 30 * m, "completed")], True), ([], True), (None, True))            # danh sách không đủ dài / không đọc được
+    for runs, want in cases:
+        asked = _runs(monkeypatch, runs)
+        assert sp.agent_alive()(T) is want, runs
+        assert asked == ["https://api.github.com/repos/me/agent/actions/workflows/agent_cron.yml/runs"]
+    asked = _runs(monkeypatch, [(T - 1, "completed")], repo=None)
+    assert sp.agent_alive()(T) is True and not asked
+
+
+def test_running_sessions_keeps_a_channel_that_is_settling_right_now():
+    now = 1_798_709_000.0
+    def row(status, upd): return {"status": status, "openedAt": (now - 3000) * 1000, "updatedAt": (now - upd) * 1000}
+    dead = lambda opened: False
+    assert fac.running_sessions([row("open", 60)], now, dead) == 0 and fac.running_sessions([row("open", 60)], now) == 1
+    assert fac.running_sessions([row("settling", 60), row("settling", fac.SETTLE_GRACE + 1)], now, dead) == 1
+    assert fac.running_sessions([row("settling", 7000)], now, lambda opened: True) == 1
+
+
+def test_agent_repo_reads_the_git_origin(monkeypatch):
+    class P: stdout = ""
+    monkeypatch.setattr(sp.subprocess, "run", lambda *a, **k: P)
+    for url, want in (("https://github.com/me/my.agent.git\n", "me/my.agent"), ("git@github.com:me/agent.git", "me/agent"),
+                      ("https://github.com/me/agent", "me/agent"), ("", None), ("https://example.com/a/b", None)):
+        P.stdout = url
+        assert sp.agent_repo() == want, url
