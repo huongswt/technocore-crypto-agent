@@ -15,6 +15,7 @@ CORE_LOCK = 1800                 # loi tu chon 30 luot (FAST_TURNS=long30) khi M
 DEAR_TURNS = 28                  # 30/12 chu vi: coc tren 1.5 (toi 4) chi cho phien tu 28 luot
 DEAR_MOST = 64                   # 30/12: vi song bang faucet kiem 30-40 voucher/ngay nho kenh 100-230M G_n; nhom nay coc 3-4 da dat 60-156M
 DEAR_GN_PER_TURN = 1_650_000     # do 30/12: 20-23 luot = 1.56-1.62M G_n/luot (ngu canh dai dan)
+DEAR_WAIT = 6600                 # 31/12: miner fork_long_extra.txt coc ~3 FLOP: 496/519 PAID, giua 98 phut va 92M G_n; cho 4500 s chi vua 32 luot
 MIN_TURNS = 12                   # duoi muc nay khong dang mot lan goi rieng
 
 
@@ -29,7 +30,7 @@ def members(path=None):
 
 def turn_members():
     """31/12: nhom cua chu vi + miner cac vi dau bang chay phien dai (fork_long_extra.txt). Chi dung de cho NHIEU LUOT;
-    muc PAID 70% va coc toi 4 FLOP van chi danh cho members()."""
+    chu vi 31/12 "Cho coc toi 4": ca nhom nay duoc coc toi 4 FLOP cho phien tu 28 luot. Muc PAID 70% van chi danh cho members()."""
     return list(dict.fromkeys(members() + members(os.path.join(os.path.dirname(FILE), "fork_long_extra.txt"))))
 
 
@@ -128,6 +129,11 @@ def dear_turns(pace, lock, timeout):
     if n <= MOST:
         n = min(MOST, turns_for(pace * 0.9, lock, timeout, MOST))
     return n if n >= DEAR_TURNS else 0
+
+
+def dear_wait(miner, wait):
+    """Han cho cua phien coc cao: miner cua chu vi giu nhu cu, miner hoc tu vi dau bang cho lau hon (khoa 3600 khoi ~ 7300 s)."""
+    return max(wait, DEAR_WAIT) if miner not in members() else wait
 
 
 def fewer(n):

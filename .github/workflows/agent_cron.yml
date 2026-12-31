@@ -528,7 +528,7 @@ jobs:
           FLOP_DIRECT_MAX_FLOP: ${{ vars.FORK_ESCROW_FIXED || '1.5' }}  # chu vi 24/12 'coc theo miner': day chi la TRAN, coc that = minEscrow cua offer
           FORK_ESCROW_BIG: ${{ vars.FORK_ESCROW_BIG || '20' }}  # chu vi 31/12 'Cho coc 20': chi hai miner deepseek trong fork_big.py; 0 = tat
           FORK_BIG_LIMIT: ${{ vars.FORK_BIG_LIMIT || '1' }}  # so phien coc 20 duoc mo; xem ket qua phien dau roi moi nang
-          FORK_ESCROW_LONG: ${{ vars.FORK_ESCROW_LONG || '4' }}  # chu vi 30/12 'cho coc len 4': chi phien >= 28 luot cua miner nhom, con lai tran tren
+          FORK_ESCROW_LONG: ${{ vars.FORK_ESCROW_LONG || '4' }}  # chu vi 30/12 'cho coc len 4': chi phien >= 28 luot cua miner nhom + fork_long_extra.txt (31/12), con lai tran tren
           FORK_MIN_SESSION: "0.1"  # chu vi 24/12 10:35: coc theo muc miner doi (san 0.5 de du dieu kien faucet, tran 1.5 tu 29/12)
           FORK_LONG_PROMPT_WORDS: ${{ vars.FORK_LONG_PROMPT_WORDS || '0' }}
           FORK_PROMPT_CHARS: ${{ vars.FORK_PROMPT_CHARS || '48000' }}  # 20/12: de toi da ~5000 chu (~12k token, vua ngu canh 32k)

@@ -288,7 +288,10 @@ def test_no_turn_cap_is_forced_on_the_core():
     assert "vars.FORK_TURNS || '8'" in yml and "vars.FLOP_DIRECT_FAST_TURNS || 'long30'" in yml and "vars.FORK_RUN_BUDGET_SEC || '7200'" in yml
 
 
-def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), members=(B,), allowed=True, deadline=9000.0):
+WAITS = []
+
+
+def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), members=(B,), allowed=True, deadline=9000.0, extra=()):
     """30/12 chu vi 'cho coc len 4': A (ngoai nhom) va B deu chao `price` FLOP."""
     for k, v in {"MAX_FLOP": "1.5", "ESCROW_CAP": "1.6", "TIMEOUT_SEC": "4500", "TURNS": "8", "AUTO_MINERS": "on",
                  "MINERS": f"{A} https://a q {HX}; {B} https://b q {HX}"}.items():
@@ -297,6 +300,7 @@ def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), memb
     monkeypatch.setenv("FORK_ESCROW_LONG", "4")
     monkeypatch.setenv("FORK_LONG_ROOM", room)
     monkeypatch.setattr(g, "members", lambda path=None: list(members))
+    monkeypatch.setattr(g, "turn_members", lambda: list(members) + list(extra))
     monkeypatch.setattr(g, "extra_entries", lambda have: [])
     monkeypatch.setattr(fs, "PACE", {A: 40000, B: pace})
     monkeypatch.setattr(fs, "long_allowed", lambda: allowed)
@@ -309,6 +313,7 @@ def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), memb
         seen = [int(r["offer"]["minEscrow"]) // 10 ** 18 for r in k["offers_fn"](B, HX)]
         got.append((e["FLOP_DIRECT_MINERS"].count("https"), e["FLOP_DIRECT_TURNS"], e["FLOP_DIRECT_MAX_FLOP"], e["FLOP_DIRECT_ESCROW_CAP"],
                     e.get("FLOP_DIRECT_MAX_OVERPAY"), e.get("FORK_ONE"), seen))
+        WAITS.append((e["FLOP_DIRECT_TIMEOUT_SEC"], k["deadline"]))
         return {"outcome": outcomes[min(len(got), len(outcomes)) - 1]}
     import fork_chain_check as cc
     monkeypatch.setattr(cc, "usable", lambda m, rows, **k: rows)
@@ -322,6 +327,17 @@ def _dear(monkeypatch, room="8", price=3, pace=40000, outcomes=("opened",), memb
 
 def test_three_flop_offer_opens_one_long_channel(monkeypatch):
     assert _dear(monkeypatch)[1] == [(1, "39", "4", "4", "0", "1", [3])]
+
+
+def test_extra_miners_may_ask_four_flop_too(monkeypatch):
+    """31/12 chu vi "Cho coc toi 4": miner hoc tu vi dau bang, khong nam trong nhom 60, cung duoc coc 3 FLOP cho phien dai."""
+    WAITS.clear()
+    assert _dear(monkeypatch, members=(), extra=(B,), pace=33000)[1] == [(1, "35", "4", "4", "0", "1", [3])]
+    assert WAITS == [("6600", 11100.0)] and os.environ["FLOP_DIRECT_TIMEOUT_SEC"] == "4500"
+    WAITS.clear()
+    _dear(monkeypatch)                                          # nhom 60 cua chu vi: han cho nhu cu
+    assert WAITS == [("4500", 9000.0)]
+    assert [x[2] for x in _dear(monkeypatch, members=(), extra=(B,), price=5)[1]] == ["1.5"] * 1
 
 
 def test_costly_offer_is_refused_for_anything_else(monkeypatch):
@@ -414,7 +430,7 @@ def test_offer_taken_before_the_block_keeps_hunting():
 
 
 def test_extra_miners_only_get_more_turns(monkeypatch):
-    """31/12: miner hoc tu vi dau bang duoc chay dai, nhung van >= 80% PAID va khong duoc coc tren 1.5."""
+    """31/12: miner hoc tu vi dau bang duoc chay dai, nhung van >= 80% PAID."""
     pool = {l.split()[0] for l in open("fork_miner_pool.txt", encoding="utf-8") if l.startswith("5")}
     extra = [m for m in g.turn_members() if m not in g.members()]
     assert len(extra) >= 20 and set(extra) <= pool and g.turn_members()[:60] == g.members()

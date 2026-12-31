@@ -378,20 +378,20 @@ def _fork_long_ok(entry, fn, cap):
 
 
 def _fork_dear(entry, rows, cap, left):
-    # 30/12 chu vi "cho coc len 4": chi cho phien ~30 luot cua miner nhom (nhom nhanh doi dung 3 FLOP); phien thuong giu tran 1.5.
+    # 30/12 + 31/12 chu vi "cho coc len 4": chi cho phien ~30 luot cua miner nhom va cua fork_long_extra.txt; phien thuong giu tran 1.5.
     # -> so luot, 0 = khong mo. Vi phai du de sau coc + phi con >= 5 (FORK_LONG_ROOM: tinh o phan giu so du).
     try:
         import fork_long_group as _lg
         import fork_strict as _fs
         top = min(Decimal(_env("FORK_ESCROW_LONG") or "0"), Decimal(_env("FORK_LONG_ROOM") or "0"))
         wait = float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0)
-        if (top <= cap or not _fork_cheap(rows, top) or left() < wait or entry[0] not in _lg.members()
+        if (top <= cap or not _fork_cheap(rows, top) or left() < wait or entry[0] not in _lg.turn_members()
                 or time.time() - _LONG_NO.get(entry[0], 0) < 180 or not _fs.long_allowed()):
             return 0
         if _fs.reason(entry[0], turns=_lg.MIN_TURNS):
             _LONG_NO[entry[0]] = time.time()
             return 0
-        return _lg.dear_turns(_fs.PACE.get(entry[0], 0), _lg.lock_of(rows, top), wait)
+        return _lg.dear_turns(_fs.PACE.get(entry[0], 0), _lg.lock_of(rows, top), _lg.dear_wait(entry[0], wait))
     except Exception:
         return 0
 
@@ -481,7 +481,7 @@ def _fork_lost_miners():
     """Dia chi cac miner (trong danh sach va nhom) co lenh mo vua het han khong mat phi."""
     try:
         import fork_long_group as _lg
-        known = set(_lg.members())
+        known = set(_lg.turn_members())
     except Exception:
         known = set()
     known |= {p[0] for p in (e.split() for e in _env("FLOP_DIRECT_MINERS").split(";")) if p}
@@ -525,9 +525,11 @@ def _fork_group_first(_orig, state, a, kw, hits, before, dear=None):
     for h in sorted((h for h in hits if h[0] in dear), key=lambda h: -_fs.PACE.get(h[0], 0))[:4]:
         # tung miner mot, dung 1 kenh; OVERPAY 0: loi bo offer > 3 lan chi phi uoc tinh (~0.9 FLOP) -> se loai moi offer 3 FLOP
         # 30/12 17:20-17:57: 7 lan dat 53-59 luot deu "run_budget" (loi chua gio theo SO LUOT, han luot 7200 s) -> ha so luot, thu lai ngay
-        want = min(dear[h[0]], _LONG_FIT[0])
+        want, slow = min(dear[h[0]], _LONG_FIT[0]), _lg.dear_wait(h[0], wait)
+        kd = kw if dl is None or slow <= wait else {**kw, "deadline": dl + slow - wait}    # cho them bao lau thi noi han luot bay nhieu
         while True:
-            last, missed = _fork_group_call(_orig, state, a, kw, [h], want, before, {
+            last, missed = _fork_group_call(_orig, state, a, kd, [h], want, before, {
+                "FLOP_DIRECT_TIMEOUT_SEC": f"{slow:g}",
                 "FLOP_DIRECT_MAX_FLOP": top, "FLOP_DIRECT_ESCROW_CAP": top, "FLOP_DIRECT_MAX_OVERPAY": "0", "FORK_ONE": "1",
                 "FLOP_DIRECT_MAX_PER_RUN": "1", "FLOP_DIRECT_PARALLEL": "1"})
             less = _lg.fewer(want)
@@ -738,7 +740,7 @@ def _fork_offer_wrap(_orig, sleep=time.sleep):
                         if (min(Decimal(top or "0"), Decimal(_env("FORK_LONG_ROOM") or "0")) < 3 or not _fs.long_allowed()
                                 or left() < float(_env("FLOP_DIRECT_TIMEOUT_SEC") or 0) + 300):
                             return True
-                        group = set(_lg.members())
+                        group = set(_lg.turn_members())
                         return any(h[0] in dear or h[0] in group for h in hits)
                     except Exception:
                         return True
