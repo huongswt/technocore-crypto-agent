@@ -27,6 +27,12 @@ def members(path=None):
     return list(dict.fromkeys(m.group(1) for m in re.finditer(r"^(5[1-9A-HJ-NP-Za-km-z]{47})\b", t, re.M)))
 
 
+def turn_members():
+    """31/12: nhom cua chu vi + miner cac vi dau bang chay phien dai (fork_long_extra.txt). Chi dung de cho NHIEU LUOT;
+    muc PAID 70% va coc toi 4 FLOP van chi danh cho members()."""
+    return list(dict.fromkeys(members() + members(os.path.join(os.path.dirname(FILE), "fork_long_extra.txt"))))
+
+
 def extra_entries(have, pool=None):
     """[(dia chi, model hash, muc)] miner nhom chua co trong danh sach cua luot. 28/12 04:40Z: 3pale/4pale/6pale.boarders chao 1 FLOP
     lien tuc nhung danh sach chot tu dau luot, luc do ho 68-69% PAID -> khong ai hoi. Luat duoc kiem lai ngay khi thay offer."""
@@ -36,7 +42,7 @@ def extra_entries(have, pool=None):
     except OSError:
         return []
     host = {p[0]: p[1] for p in (l.split() for l in lines if l[:1] == "5") if len(p) >= 2}
-    return [(m, MODEL_14B, f"{m} https://{host[m]} qwen/qwen3-14b {MODEL_14B}") for m in members() if m in host and m not in have]
+    return [(m, MODEL_14B, f"{m} https://{host[m]} qwen/qwen3-14b {MODEL_14B}") for m in turn_members() if m in host and m not in have]
 
 
 def turns_for(pace, lock, timeout, most=None):
@@ -80,7 +86,7 @@ def core_long(miner, pace, lock):
 
 def plan(hits, fn, cap_flop, timeout, pace_of, group=None, most=None):
     """[(cac muc cua nhom, so luot)] tu nhieu xuong it; so luot 0 = de loi tu chon (30). Moi bac dung so luot ma MOI miner deu kip."""
-    group = set(members() if group is None else group)
+    group = set(turn_members() if group is None else group)
     most = MOST if most is None else most
     got, own = [], []
     for h in hits:

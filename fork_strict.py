@@ -372,7 +372,7 @@ def own_bad_channels(req=None, now=None):
                 _chan["v"] = failed_for_us(j["data"], now * 1000)
                 import fork_long_group as lg
                 _chan["group_ok"] = group_ok(j["data"], set(lg.members()), now * 1000)
-                _chan["long_ok"] = long_ok(j["data"], set(lg.members()), now * 1000)
+                _chan["long_ok"] = long_ok(j["data"], set(lg.turn_members()), now * 1000)
                 break
         except (requests.RequestException, ValueError):
             pass

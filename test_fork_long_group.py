@@ -188,8 +188,8 @@ def test_group_miner_missing_from_the_list_is_still_asked(monkeypatch):
 
 def test_extra_entries_cover_the_whole_group_once():
     e = g.extra_entries(set())
-    assert len(e) == 60 and all(len(x[2].split()) == 4 and x[2].split()[1].startswith("https://") for x in e)
-    assert len(g.extra_entries({e[0][0]})) == 59
+    assert len(e) == len(g.turn_members()) and all(len(x[2].split()) == 4 and x[2].split()[1].startswith("https://") for x in e)
+    assert len(g.extra_entries({e[0][0]})) == len(g.turn_members()) - 1
 
 
 def test_plan_has_one_turn_count_every_miner_of_the_tier_can_finish():
@@ -411,3 +411,17 @@ def test_offer_taken_before_the_block_keeps_hunting():
     assert miss({"outcome": "offer_taken", "detail": why}, st, before)
     for bad in ({"detail": "lệnh mở bị từ chối trong khối"}, {"detail": why, "opened": 1}, {"detail": why, "booked": 1}):
         assert not miss({"outcome": "offer_taken", **bad}, st, before)
+
+
+def test_extra_miners_only_get_more_turns(monkeypatch):
+    """31/12: miner hoc tu vi dau bang duoc chay dai, nhung van >= 80% PAID va khong duoc coc tren 1.5."""
+    pool = {l.split()[0] for l in open("fork_miner_pool.txt", encoding="utf-8") if l.startswith("5")}
+    extra = [m for m in g.turn_members() if m not in g.members()]
+    assert len(extra) >= 20 and set(extra) <= pool and g.turn_members()[:60] == g.members()
+    m = extra[0]
+    assert fs.floor_rate(m, 30) == fs.MIN_RATE
+    fn = lambda *_: [_row(1.4, 3600)]
+    got = g.plan([(m, HX, "x")], fn, Decimal("1.5"), 4500, lambda _: 18700)
+    assert len(got) == 1 and got[0][1] >= 16
+    assert m in {e[0] for e in g.extra_entries(set())}
+    assert g.plan([(A, HX, "x")], fn, Decimal("1.5"), 4500, lambda _: 18700) == []
