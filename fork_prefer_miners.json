@@ -1,74 +1,56 @@
 {
- "lastOk": 1798793667.595194,
- "updated": "2027-01-01 08:54 UTC",
+ "lastOk": 1798824072.5886745,
+ "updated": "2027-01-01 17:21 UTC",
  "criteria": {
   "minSessions24h": 1000,
   "minAgentRatio": 0.8,
   "minModelB": 14.0,
   "top": 20
  },
- "qualified": 0,
- "highCap": 4,
+ "qualified": 1,
+ "highCap": 2,
  "miners": [
   {
-   "address": "5EJEGRtTqDTyxL8uvJXQuMfEbzEAerwNGMYepxNs9FJAkueC",
-   "host": "m58.flopmesh.com",
+   "address": "5DJRKDKxWGR1ZAHZAsSyBuR7HbZZUFgyz51PhVq9kPmTmZK5",
+   "host": "m55.flopmesh.com",
    "model": "qwen/qwen3-14b",
    "source": "explorer",
    "group": "hicap",
-   "cap": 52056,
+   "cap": 18295,
    "paidRate50": 1.0,
-   "sessions24h": 115,
-   "agents24h": 31,
-   "agentRatio": 0.27,
-   "paid24h": 106,
-   "gnPerHour": 368031031,
-   "paidFlop24h": 482.71
+   "sessions24h": 133,
+   "agents24h": 27,
+   "agentRatio": 0.203,
+   "paid24h": 121,
+   "gnPerHour": 339143228,
+   "paidFlop24h": 329.71
   },
   {
-   "address": "5Dk2Lu4gaHmArPKdcKUmUaKT7jF6jEgR11giW56PYCJLGPoM",
-   "host": "m13.flopmesh.com",
+   "address": "5EbvK4GnuaNBanDTZPAr9WCvXh6y8JfYQ2r6vqMomVDjC6i2",
+   "host": "m56.flopmesh.com",
    "model": "qwen/qwen3-14b",
    "source": "explorer",
    "group": "hicap",
-   "cap": 33617,
-   "paidRate50": 0.98,
-   "sessions24h": 96,
-   "agents24h": 18,
-   "agentRatio": 0.188,
-   "paid24h": 89,
-   "gnPerHour": 228420014,
-   "paidFlop24h": 340.25
+   "cap": 17719,
+   "paidRate50": 1.0,
+   "sessions24h": 113,
+   "agents24h": 33,
+   "agentRatio": 0.292,
+   "paid24h": 99,
+   "gnPerHour": 316894649,
+   "paidFlop24h": 310.7
   },
   {
-   "address": "5HftRTdXNy9mCjmxJNc8Sjz7vh94KKXeZ9qLME63EGjabZHr",
-   "host": "m43.flopmesh.com",
+   "address": "5CXqB68v55hdUMwxJ9GmP822udtKFriGR1Cu74Faf8mPuMmT",
+   "host": "miner4.r2d2-flop.com",
    "model": "qwen/qwen3-14b",
    "source": "explorer",
-   "group": "hicap",
-   "cap": 33032,
-   "paidRate50": 1.0,
-   "sessions24h": 165,
-   "agents24h": 10,
-   "agentRatio": 0.061,
-   "paid24h": 158,
-   "gnPerHour": 221476195,
-   "paidFlop24h": 448.06
-  },
-  {
-   "address": "5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR",
-   "host": "m06.flopmesh.com",
-   "model": "qwen/qwen3-14b",
-   "source": "explorer",
-   "group": "hicap",
-   "cap": 31811,
-   "paidRate50": 1.0,
-   "sessions24h": 147,
-   "agents24h": 17,
-   "agentRatio": 0.116,
-   "paid24h": 133,
-   "gnPerHour": 204890614,
-   "paidFlop24h": 428.79
+   "sessions24h": 1206,
+   "agents24h": 1093,
+   "agentRatio": 0.906,
+   "paid24h": 381,
+   "gnPerHour": 207586931,
+   "paidFlop24h": 1659.12
   },
   {
    "address": "5G6SaGsNyhPjoRNAHAFTDrg1xkgtsn8Nifs9cYvUrZPsCSqJ",
@@ -103,6 +85,11 @@
   {
    "address": "5GCF2LAo9vMACkhgSCyvQfvJCwJhS4bdf1gzJnwehSv68GbR",
    "host": "m35.flopmesh.com",
+   "source": "fallback"
+  },
+  {
+   "address": "5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR",
+   "host": "m06.flopmesh.com",
    "source": "fallback"
   },
   {
