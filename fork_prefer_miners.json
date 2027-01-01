@@ -1,6 +1,6 @@
 {
- "lastOk": 1798824072.5886745,
- "updated": "2027-01-01 17:21 UTC",
+ "lastOk": 1798843963.5746188,
+ "updated": "2027-01-01 22:52 UTC",
  "criteria": {
   "minSessions24h": 1000,
   "minAgentRatio": 0.8,
@@ -16,14 +16,14 @@
    "model": "qwen/qwen3-14b",
    "source": "explorer",
    "group": "hicap",
-   "cap": 18295,
+   "cap": 18296,
    "paidRate50": 1.0,
-   "sessions24h": 133,
-   "agents24h": 27,
-   "agentRatio": 0.203,
-   "paid24h": 121,
-   "gnPerHour": 339143228,
-   "paidFlop24h": 329.71
+   "sessions24h": 159,
+   "agents24h": 11,
+   "agentRatio": 0.069,
+   "paid24h": 151,
+   "gnPerHour": 272713488,
+   "paidFlop24h": 268.51
   },
   {
    "address": "5EbvK4GnuaNBanDTZPAr9WCvXh6y8JfYQ2r6vqMomVDjC6i2",
@@ -31,26 +31,26 @@
    "model": "qwen/qwen3-14b",
    "source": "explorer",
    "group": "hicap",
-   "cap": 17719,
-   "paidRate50": 1.0,
-   "sessions24h": 113,
-   "agents24h": 33,
-   "agentRatio": 0.292,
-   "paid24h": 99,
-   "gnPerHour": 316894649,
-   "paidFlop24h": 310.7
+   "cap": 17717,
+   "paidRate50": 0.9,
+   "sessions24h": 110,
+   "agents24h": 21,
+   "agentRatio": 0.191,
+   "paid24h": 100,
+   "gnPerHour": 237412437,
+   "paidFlop24h": 228.0
   },
   {
    "address": "5CXqB68v55hdUMwxJ9GmP822udtKFriGR1Cu74Faf8mPuMmT",
    "host": "miner4.r2d2-flop.com",
    "model": "qwen/qwen3-14b",
    "source": "explorer",
-   "sessions24h": 1206,
-   "agents24h": 1093,
-   "agentRatio": 0.906,
-   "paid24h": 381,
-   "gnPerHour": 207586931,
-   "paidFlop24h": 1659.12
+   "sessions24h": 1093,
+   "agents24h": 1018,
+   "agentRatio": 0.931,
+   "paid24h": 345,
+   "gnPerHour": 178696763,
+   "paidFlop24h": 1641.03
   },
   {
    "address": "5G6SaGsNyhPjoRNAHAFTDrg1xkgtsn8Nifs9cYvUrZPsCSqJ",
